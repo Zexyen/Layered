@@ -66,7 +66,74 @@ Both titles boot from one unified `layered` executable with **100% AOT VU1 execu
 | --- | --- | --- | --- |
 | SDK `_InitAlarm` BIOS patcher (`0x80076000`) | `0x002DAFB8` | `0x00318E60` | Overridden to no-op; `ps2host` provides native alarms |
 | SDK kernel BIOS patcher (`0x80075000`) | `0x002E2A38` | `0x00319D10` | Overridden to no-op; `ps2host` provides native EE kernel |
-| `TerminateThread` (`0x25`) FMV teardown workaround | `0x002DA0B0` | `0x00310D30` | `ps2-port-engine` lacks syscall `0x25`, leaving Sony `mpegstr`'s priority-0 `defaultTh` (`0x001617E0` in AC3) starving `main` (priority 3) after FMV exit. Routed to `SuspendThread` (`0x37`) until upstream implements `TerminateThread`/`DeleteThread`. |
+| `TerminateThread` (`0x25`) / `DeleteThread` (`0x21`) | — | — | Now implemented in the engine (`host/src/threads.cpp`). Sony `mpegstr` tears its priority-0 decoder threads (`0x001617E0` AC3, `0x00299650` SL) down with them after every movie; without them they starved `main`. The earlier `SuspendThread` override is gone. |
 | Mid-function entry (`atexit` after noreturn `abort`) | — | `0x003333A0` | Lifted via `games/ac3sl/config/discovered.txt` |
-| Bring-up IOP sound RPC stub | `0x3000` (`ACIOPSS.IRX`) | `0x101A` (`FSSD.IRX`) | AC3's `ACIOPSS` calls unimplemented `cdvdman#37` (`sceCdCallback`); SL's `FSSD` calls unimplemented `sifcmd#15` (`sceSifBindRpc`) and polls `0x40000800` until non-zero (`1`). Both stubbed cleanly until native `port/sound/` is wired. |
+| IOP sound RPC (`LAYERED_SOUND_VM=1` only) | `0x3000` (`ACIOPSS.IRX`) | `0x101A` (`FSSD.IRX`) | In the VM, `ACIOPSS` needs `cdvdman#37` (`sceCdCallback`) and `FSSD` needs `sifcmd#15` (`sceSifBindRpc`), so they stay stubbed there; the default path is native (below). |
+| Mid-function entry (method via pointer table `0x004BB360`) | `0x001527F8` | — | `games/ac3/config/discovered.txt`; static evidence, not hit yet |
+| Function after crt0's `Exit` stub (called via `0x0033EB2C`) | — | `0x001001D8` | `games/ac3sl/config/discovered.txt`; hit in the first mission |
 
+
+## First mission
+
+The engine's switch-table analysis (`engine/ps2decomp/analysis.py`) now also
+resolves three GCC shapes it missed: a table `%hi` hoisted into a callee-saved
+register in the prologue, a bound tested on the register the case number is
+copied from, and a case number reloaded from the same stack slot. Seven jumps
+changed (AC3 `0x001D8FAC`, `0x00274494`, `0x0028D2B8`, `0x002B82F0`; SL
+`0x0019C30C`, `0x001A8604`, `0x0033A854`); AC2:AA's 223 tables are unchanged.
+AC3 stopped at the mission briefing (`0x001D8FF8`) without it.
+
+Both games reach their first mission with the scripts in
+`games/<id>/port/runs/first_mission.args` (replace `{memcard}` with an empty
+directory): AC3 the Raven test (moving through the city at frame ~6100), SL
+"Eliminate Rogue Engineer" in Old Layered (walking to the A BLOCK gate at
+~6900). Headless `--gpu` frames match the software GS (PSNR 34-39 dB). Weapon
+fire is not confirmed yet in either game (AC3's rifle counter stays 200/200).
+
+## FMV (native libmpeg HLE)
+
+`port/ac3/ac3_fmv.cpp` and `port/ac3sl/ac3sl_fmv.cpp` register the ten
+`sceMpeg*` entry points, matched against AC2:AA's libmpeg by masked signature
+and the movie players' call pattern, plus the FMV field kick (`port/fmv.cpp`,
+Deimos's no-shake fix):
+
+| Function | AC3 (PsIIlibmpeg 2420) | SL (PsIIlibmpeg 2700) |
+| --- | --- | --- |
+| `sceMpegInit` | `0x002E92B0` | `0x00320450` |
+| `sceMpegCreate` | `0x002E9350` | `0x00320500` |
+| `sceMpegDelete` | `0x002E9558` | `0x00320710` |
+| `sceMpegGetPicture` | `0x002E9588` | `0x00320758` |
+| `sceMpegGetPictureRAW8` | `0x002E95D0` | `0x003207A0` |
+| `sceMpegSetDecodeMode` | `0x002E9668` | `0x00320848` |
+| `sceMpegIsEnd` | `0x002E96A0` | `0x00320880` |
+| `sceMpegIsRefIErr` | `0x002E96B0` | `0x00320890` |
+| `sceMpegReset` | `0x002E96C0` | `0x003208A0` |
+| `sceMpegAddCallback` | `0x002E9768` | `0x00320950` |
+| FMV GIF field kick | `0x00162E28` | `0x00298C10` |
+
+The games demux PSS themselves (mpegstr style) and feed the IPU over DMA4, so
+no demux functions are hooked. Movie audio goes through `SDRDRV`
+(`0x80000701`). The second, callback-less movie player (AC3 `0x001D42F8`, SL
+`0x001477A0`, likely the title, mission and PV movies) has not been run yet.
+
+## Native sound
+
+`port/sound/` is Deimos's native sound core (FSIOPSND, FSIOPAPM, SDRDRV, ADS,
+synth, sequencer, mixer, Steam Audio spatial) in `layered::sound`, with two
+adapters:
+
+- **AC3** (`port/ac3/ac3_sound.cpp`): FSIOPSND `0x1010` (AC2:AA's protocol plus
+  `0x1120`-`0x1170`, `0x11B0`, `0x411C0`, `0x81110`, `0x81180`), FSIOPAPM
+  `0x1234`, and ACIOPSS `0x3000`'s ADS (`0x1000`-`0x1070`) over the same core
+  stream inputs. ACIOPSS takes a core over from an FSIOPSND stream rather than
+  failing, as its own channel table does.
+- **Silent Line** (`port/ac3sl/ac3sl_sound.cpp`): FSSD `0x101A`, whose top
+  nibble picks the plugin: FSSDSYTH 4 (FSIOPSND's procedures shifted left 4),
+  FSSDADS 5 (1 success, 0 failure), FSSDEVAG 3.
+
+Title BGM matches the disc's ADS decode (SNR ~20 dB) in both games, AC3 native
+matches the IOP VM path, and menu SE plays. Not done yet: SE-sequence ports
+(`0x1160` / `0x11600`), the EE-fed VAG streamers (ACIOPSS `acvag`,
+FSSDEVAG), surround volume procedures, and an in-game check of ACIOPSS
+streams and FSIOPAPM briefing voices. `layered_sound_tests` holds the core's
+tests (native against SPU2 parity).

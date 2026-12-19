@@ -18,12 +18,20 @@ Early bring-up (`v0.1.0-dev`), part of the **Nest Program** alongside
 [Phobos](https://github.com/Zexyen/Phobos) (*Armored Core 2*) and
 [Deimos](https://github.com/Zexyen/Deimos) (*Armored Core 2: Another Age*).
 
-- **Both titles boot to title screen & main menu from one binary (`layered`):**
-  Both *Armored Core 3* (`SLUS_204.35`, 99.94% lifted) and *Silent Line*
-  (`SLUS_206.44`, 99.95% lifted) boot through splash screens, opening FMVs
-  (`AC3_OP.PSS` / `OPENING.PSS`), animated 3D title screens, and main menus
-  with **100% AOT VU1 execution** using one `ps2-port-engine` submodule and
-  one deduplicated 30-program VU table (16 programs shared byte-for-byte).
+- **Both titles play their first mission from one binary (`layered`):**
+  *Armored Core 3* (`SLUS_204.35`, 99.94% lifted) and *Silent Line*
+  (`SLUS_206.44`, 99.95% lifted) go from boot through the opening FMV, title,
+  NEW GAME setup and briefing into the first 3D mission with the AC moving, on
+  the software GS and on Vulkan, with **100% AOT VU1 execution** from one
+  deduplicated 30-program VU table (16 programs shared byte-for-byte).
+  Scripted regression runs: `games/<id>/port/runs/first_mission.args`.
+- **Native FMV:** the movies play through the engine's native libmpeg
+  (`sceMpeg*`) HLE as progressive YUV on the GPU (`PS2HOST_NATIVE_VIDEO=0`
+  falls back to the emulated IPU).
+- **Native sound:** a shared sound core in `port/sound/` (from Deimos) with
+  AC3's FSIOPSND / FSIOPAPM / ACIOPSS and Silent Line's FSSD on top: title BGM,
+  menu SE and movie audio play natively in both games. `LAYERED_SOUND_VM=1`
+  runs the original IOP modules instead.
 - **In-window dual-game launcher:** Launching `layered` opens the unified
   selector to pick *Armored Core 3* or *Silent Line* (with independent disc
   paths, SHA-256 verification, and a shared memory card directory for AC3 ->
