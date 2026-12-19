@@ -12,15 +12,16 @@ runtime.
 
 ## Status
 
-Initial unified scaffold (`v0.1.0-dev`), part of the **Nest Program** alongside
+Early bring-up (`v0.1.0-dev`), part of the **Nest Program** alongside
 [Phobos](https://github.com/Zexyen/Phobos) (*Armored Core 2*) and
 [Deimos](https://github.com/Zexyen/Deimos) (*Armored Core 2: Another Age*).
 
-- **Single lifter & unified binary (`layered`):** Both `SLUS_204.35` (99.94%
-  lifted) and `SLUS_206.44` (99.95% lifted) are lifted with one
-  `ps2-port-engine` submodule, wrapped into per-game C++ namespaces
-  (`layered_ac3` / `layered_ac3sl`), and linked alongside one deduplicated VU
-  microprogram table (30 programs combined; 16 shared byte-for-byte).
+- **Both titles boot to title screen & main menu from one binary (`layered`):**
+  Both *Armored Core 3* (`SLUS_204.35`, 99.94% lifted) and *Silent Line*
+  (`SLUS_206.44`, 99.95% lifted) boot through splash screens, opening FMVs
+  (`AC3_OP.PSS` / `OPENING.PSS`), animated 3D title screens, and main menus
+  with **100% AOT VU1 execution** using one `ps2-port-engine` submodule and
+  one deduplicated 30-program VU table (16 programs shared byte-for-byte).
 - **In-window dual-game launcher:** Launching `layered` opens the unified
   selector to pick *Armored Core 3* or *Silent Line* (with independent disc
   paths, SHA-256 verification, and a shared memory card directory for AC3 ->

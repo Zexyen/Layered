@@ -57,3 +57,16 @@ Both titles use the same underlying Sony audio modules (`LIBSD.IRX`, `MODHSYN.IR
 ## Codegen & guest-address mapping
 
 Despite high engine/string overlap (68.4% of AC3 strings appear in Silent Line), upgrading from SDK 2.4.2 to SDK 2.7.0 recompiled the binary with a newer EE-GCC (~1,180 additional functions), so only ~9.6% of functions match strictly after masking relocations. All guest-address hooks (`libmpeg`/FMV, controls, widescreen, high FPS, prompts, HD fonts) therefore use per-game address tables in `port/ac3/` and `port/ac3sl/` while sharing implementation logic in `port/`.
+
+## Bring-up milestones & mapped addresses
+
+Both titles boot from one unified `layered` executable with **100% AOT VU1 execution** (identical VU1 entry points `0x1000` and `0x1590`) through `crt0`, IOP reboot, `AC3DATA.BIN` loading, Agetec / FromSoftware splash screens, opening FMVs (`AC3_OP.PSS` / `OPENING.PSS`), and into the title screens:
+
+| Role | AC3 (`SLUS_204.35`) | Silent Line (`SLUS_206.44`) | Notes |
+| --- | --- | --- | --- |
+| SDK `_InitAlarm` BIOS patcher (`0x80076000`) | `0x002DAFB8` | `0x00318E60` | Overridden to no-op; `ps2host` provides native alarms |
+| SDK kernel BIOS patcher (`0x80075000`) | `0x002E2A38` | `0x00319D10` | Overridden to no-op; `ps2host` provides native EE kernel |
+| `TerminateThread` (`0x25`) FMV teardown workaround | `0x002DA0B0` | `0x00310D30` | `ps2-port-engine` lacks syscall `0x25`, leaving Sony `mpegstr`'s priority-0 `defaultTh` (`0x001617E0` in AC3) starving `main` (priority 3) after FMV exit. Routed to `SuspendThread` (`0x37`) until upstream implements `TerminateThread`/`DeleteThread`. |
+| Mid-function entry (`atexit` after noreturn `abort`) | — | `0x003333A0` | Lifted via `games/ac3sl/config/discovered.txt` |
+| Bring-up IOP sound RPC stub | `0x3000` (`ACIOPSS.IRX`) | `0x101A` (`FSSD.IRX`) | AC3's `ACIOPSS` calls unimplemented `cdvdman#37` (`sceCdCallback`); SL's `FSSD` calls unimplemented `sifcmd#15` (`sceSifBindRpc`) and polls `0x40000800` until non-zero (`1`). Both stubbed cleanly until native `port/sound/` is wired. |
+

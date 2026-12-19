@@ -1,0 +1,4 @@
+# Runtime-discovered or mid-function entry points for Silent Line (SLUS_206.44).
+# Format: <run_addr> <source_addr>
+# 0x003333A0: atexit() immediately following noreturn abort() at 0x00333388.
+0x003333A0 0x003333A0

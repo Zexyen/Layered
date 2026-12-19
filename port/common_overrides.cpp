@@ -22,4 +22,9 @@ void RegisterCommonOverrides() {
     ps2host::texture_pack::SetUpscaleAvailable(true);
 }
 
+void TerminateThreadWorkaround(lifted::Context& c) {
+    c.r[3] = 0x37u;  // SuspendThread
+    lifted::Syscall(c);
+}
+
 }  // namespace layered
