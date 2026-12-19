@@ -1,0 +1,555 @@
+{
+ "tabs": [
+  {
+   "id": "display",
+   "title": "DISPLAY",
+   "rows": [
+    {
+     "key": "resolution",
+     "label": "Resolution",
+     "kind": "choice",
+     "values": [
+      "original",
+      "2x",
+      "3x",
+      "4x",
+      "5x",
+      "6x",
+      "display"
+     ],
+     "labels": [
+      "1x (640x448)",
+      "2x (1280x896)",
+      "3x (1920x1344)",
+      "4x (2560x1792)",
+      "5x (3200x2240)",
+      "6x (3840x2688, 4K)",
+      "Match the screen"
+     ],
+     "default": "original",
+     "help": "The resolution the game is drawn at. Higher is sharper and costs more GPU; 6x is 4K."
+    },
+    {
+     "key": "aspect",
+     "label": "Aspect ratio",
+     "kind": "choice",
+     "values": [
+      "4:3",
+      "16:9",
+      "auto"
+     ],
+     "labels": [
+      "4:3",
+      "16:9",
+      "Fill the window"
+     ],
+     "default": "4:3",
+     "help": "The picture's shape: 4:3 (the games'), 16:9, or the window's. Without widescreen patches the picture is stretched."
+    },
+    {
+     "key": "fullscreen",
+     "label": "Fullscreen",
+     "kind": "choice",
+     "values": [
+      "off",
+      "on"
+     ],
+     "labels": [
+      "Off",
+      "On"
+     ],
+     "default": "off",
+     "help": "Play in a window or on the whole screen. F11 also switches it."
+    },
+    {
+     "key": "fullscreen_mode",
+     "label": "Fullscreen mode",
+     "kind": "choice",
+     "values": [
+      "borderless",
+      "exclusive"
+     ],
+     "labels": [
+      "Borderless",
+      "Exclusive (60/120 Hz)"
+     ],
+     "default": "borderless",
+     "help": "Borderless doesn't flicker and keeps other screens usable. Exclusive switches the screen to 60 or 120 Hz for no judder."
+    },
+    {
+     "key": "vsync",
+     "label": "V-sync",
+     "kind": "choice",
+     "values": [
+      "off",
+      "on"
+     ],
+     "labels": [
+      "Off",
+      "On"
+     ],
+     "default": "off",
+     "help": "Wait for the screen's refresh so the picture never tears."
+    },
+    {
+     "key": "vrr",
+     "label": "VRR",
+     "kind": "choice",
+     "values": [
+      "off",
+      "on"
+     ],
+     "labels": [
+      "Off",
+      "On"
+     ],
+     "default": "off",
+     "help": "For a G-Sync or FreeSync screen: its refresh follows the game's pictures."
+    },
+    {
+     "key": "frame_pacing",
+     "label": "Frame pacing",
+     "kind": "choice",
+     "values": [
+      "on",
+      "off"
+     ],
+     "labels": [
+      "On",
+      "Off"
+     ],
+     "default": "on",
+     "help": "Shows the pictures at an even pace, so motion stays smooth."
+    },
+    {
+     "key": "hdr",
+     "label": "HDR output",
+     "kind": "choice",
+     "values": [
+      "off",
+      "on"
+     ],
+     "labels": [
+      "Off",
+      "On"
+     ],
+     "default": "off",
+     "help": "Outputs HDR10 (PQ / Rec.2020) or scRGB where the display supports it, expanding bright highlights while keeping menus at paper white. Falls back to SDR on SDR displays."
+    },
+    {
+     "key": "hdr_peak_nits",
+     "label": "HDR peak brightness",
+     "kind": "slider",
+     "min": 400,
+     "max": 2000,
+     "step": 100,
+     "default": "1000",
+     "unit": " nits",
+     "help": "Peak display luminance in nits for HDR highlight expansion and HDR10 metadata. Match your monitor or TV's peak HDR brightness."
+    },
+    {
+     "key": "hdr_paper_white",
+     "label": "HDR paper white",
+     "kind": "slider",
+     "min": 100,
+     "max": 400,
+     "step": 25,
+     "default": "200",
+     "unit": " nits",
+     "help": "Reference SDR white and UI brightness in nits when HDR is active. 200 nits is the BT.2408 standard; raise it for bright rooms or lower it for dark rooms."
+    }
+   ]
+  },
+  {
+   "id": "graphics",
+   "title": "GRAPHICS",
+   "rows": [
+    {
+     "key": "antialiasing",
+     "label": "Anti-aliasing",
+     "kind": "choice",
+     "values": [
+      "off",
+      "fxaa",
+      "smaa"
+     ],
+     "labels": [
+      "Off",
+      "FXAA",
+      "SMAA"
+     ],
+     "default": "off",
+     "help": "Smooths edges over the finished picture: FXAA is soft and cheap, SMAA is sharper."
+    },
+    {
+     "key": "msaa",
+     "label": "MSAA",
+     "kind": "choice",
+     "values": [
+      "off",
+      "2x",
+      "4x",
+      "8x"
+     ],
+     "labels": [
+      "Off",
+      "2x",
+      "4x",
+      "8x"
+     ],
+     "default": "off",
+     "help": "Draws the 3D's edges with 2 to 8 samples a pixel for clean, steady edges. Costs GPU."
+    },
+    {
+     "key": "gpu_boost",
+     "label": "GPU boost",
+     "kind": "choice",
+     "values": [
+      "on",
+      "off"
+     ],
+     "labels": [
+      "On",
+      "Off"
+     ],
+     "default": "on",
+     "help": "Keeps an NVIDIA GPU's clocks up so a new scene doesn't hitch. Off saves battery."
+    },
+    {
+     "key": "hd_textures",
+     "label": "HD Texture Pack (Built-in)",
+     "kind": "choice",
+     "values": [
+      "on",
+      "off"
+     ],
+     "labels": [
+      "On",
+      "Off"
+     ],
+     "default": "on",
+     "help": "Built-in HD texture mod: neural/edge-aware GPU upscaling of all game textures with mipmaps and 16x anisotropic filtering. Press Tab in-game to compare.",
+     "screen": "mods"
+    },
+    {
+     "key": "hd_texture_scale",
+     "label": "HD texture scale",
+     "kind": "choice",
+     "values": [
+      "2x",
+      "4x"
+     ],
+     "labels": [
+      "2x",
+      "4x"
+     ],
+     "default": "4x",
+     "help": "Upscale factor for the built-in HD texture pack mod. 4x gives the sharpest mech armor and HUD detail.",
+     "screen": "mods"
+    },
+    {
+     "key": "texture_pack",
+     "label": "Texture pack",
+     "kind": "choice",
+     "values": [
+      "on",
+      "off"
+     ],
+     "labels": [
+      "On",
+      "Off"
+     ],
+     "default": "on",
+     "help": "Use the texture pack's textures instead of the game's own. Tab switches it in game.",
+     "screen": "mods"
+    },
+    {
+     "key": "texture_pack_dir",
+     "label": "Texture pack folder",
+     "kind": "path",
+     "default": "",
+     "screen": "mods",
+     "help": "Where the texture pack is. Empty means the \"texture pack\" folder beside the settings file."
+    }
+   ]
+  },
+  {
+   "id": "audio",
+   "title": "AUDIO",
+   "rows": [
+    {
+     "key": "master_volume",
+     "label": "Master volume",
+     "kind": "slider",
+     "min": 0,
+     "max": 100,
+     "step": 5,
+     "default": "50",
+     "unit": "%",
+     "help": "The game's sound, from silent to full."
+    }
+   ]
+  },
+  {
+   "id": "keyboard",
+   "title": "KEYBOARD",
+   "rows": [
+    {
+     "key": "bind.keyboard.game.up",
+     "label": "Up",
+     "kind": "key",
+     "default": "UP ARROW",
+     "help": "The key that presses Up on the D-pad, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.down",
+     "label": "Down",
+     "kind": "key",
+     "default": "DOWN ARROW",
+     "help": "The key that presses Down on the D-pad, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.left",
+     "label": "Left",
+     "kind": "key",
+     "default": "LEFT ARROW",
+     "help": "The key that presses Left on the D-pad, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.right",
+     "label": "Right",
+     "kind": "key",
+     "default": "RIGHT ARROW",
+     "help": "The key that presses Right on the D-pad, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.cross",
+     "label": "Cross",
+     "kind": "key",
+     "default": "X",
+     "help": "The key that presses Cross on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.circle",
+     "label": "Circle",
+     "kind": "key",
+     "default": "C",
+     "help": "The key that presses Circle on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.square",
+     "label": "Square",
+     "kind": "key",
+     "default": "Z",
+     "help": "The key that presses Square on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.triangle",
+     "label": "Triangle",
+     "kind": "key",
+     "default": "V",
+     "help": "The key that presses Triangle on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.l1",
+     "label": "L1",
+     "kind": "key",
+     "default": "Q",
+     "help": "The key that presses L1 on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.r1",
+     "label": "R1",
+     "kind": "key",
+     "default": "E",
+     "help": "The key that presses R1 on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.l2",
+     "label": "L2",
+     "kind": "key",
+     "default": "1",
+     "help": "The key that presses L2 on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.r2",
+     "label": "R2",
+     "kind": "key",
+     "default": "3",
+     "help": "The key that presses R2 on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.l3",
+     "label": "L3",
+     "kind": "key",
+     "default": "NONE",
+     "help": "The key that presses L3 on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.r3",
+     "label": "R3",
+     "kind": "key",
+     "default": "NONE",
+     "help": "The key that presses R3 on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.start",
+     "label": "Start",
+     "kind": "key",
+     "default": "ENTER",
+     "help": "The key that presses Start on the virtual controller, in both games."
+    },
+    {
+     "key": "bind.keyboard.game.select",
+     "label": "Select",
+     "kind": "key",
+     "default": "BACKSPACE",
+     "help": "The key that presses Select on the virtual controller, in both games."
+    }
+   ]
+  },
+  {
+   "id": "system",
+   "title": "SYSTEM",
+   "rows": [
+    {
+     "key": "fps_counter",
+     "label": "FPS counter",
+     "kind": "choice",
+     "values": [
+      "off",
+      "on"
+     ],
+     "labels": [
+      "Off",
+      "On"
+     ],
+     "default": "off",
+     "help": "Shows the pictures a second in a corner. F1 also switches it."
+    },
+    {
+     "key": "fps_detail",
+     "label": "FPS detail",
+     "kind": "choice",
+     "values": [
+      "off",
+      "on"
+     ],
+     "labels": [
+      "Off",
+      "On"
+     ],
+     "default": "off",
+     "help": "With the FPS counter on, also shows how busy the CPU threads and GPU are."
+    },
+    {
+     "key": "refresh_lock",
+     "label": "Refresh lock",
+     "kind": "choice",
+     "values": [
+      "on",
+      "off"
+     ],
+     "labels": [
+      "On",
+      "Off"
+     ],
+     "default": "on",
+     "help": "Locks the game's frames to the screen's refresh for even motion. Ignored with VRR on."
+    }
+   ]
+  }
+ ],
+ "key_names": {
+  "KeyA": "A",
+  "KeyB": "B",
+  "KeyC": "C",
+  "KeyD": "D",
+  "KeyE": "E",
+  "KeyF": "F",
+  "KeyG": "G",
+  "KeyH": "H",
+  "KeyI": "I",
+  "KeyJ": "J",
+  "KeyK": "K",
+  "KeyL": "L",
+  "KeyM": "M",
+  "KeyN": "N",
+  "KeyO": "O",
+  "KeyP": "P",
+  "KeyQ": "Q",
+  "KeyR": "R",
+  "KeyS": "S",
+  "KeyT": "T",
+  "KeyU": "U",
+  "KeyV": "V",
+  "KeyW": "W",
+  "KeyX": "X",
+  "KeyY": "Y",
+  "KeyZ": "Z",
+  "Digit0": "0",
+  "Digit1": "1",
+  "Digit2": "2",
+  "Digit3": "3",
+  "Digit4": "4",
+  "Digit5": "5",
+  "Digit6": "6",
+  "Digit7": "7",
+  "Digit8": "8",
+  "Digit9": "9",
+  "ArrowUp": "UP ARROW",
+  "ArrowDown": "DOWN ARROW",
+  "ArrowLeft": "LEFT ARROW",
+  "ArrowRight": "RIGHT ARROW",
+  "Space": "SPACE",
+  "Enter": "ENTER",
+  "Backspace": "BACKSPACE",
+  "ShiftLeft": "LEFT SHIFT",
+  "ShiftRight": "RIGHT SHIFT",
+  "ControlLeft": "LEFT CTRL",
+  "ControlRight": "RIGHT CTRL",
+  "AltLeft": "LEFT ALT",
+  "AltRight": "RIGHT ALT",
+  "CapsLock": "CAPS LOCK",
+  "Insert": "INSERT",
+  "Delete": "DELETE",
+  "Home": "HOME",
+  "End": "END",
+  "PageUp": "PAGE UP",
+  "PageDown": "PAGE DOWN",
+  "F2": "F2",
+  "F3": "F3",
+  "F4": "F4",
+  "F5": "F5",
+  "F6": "F6",
+  "F7": "F7",
+  "F8": "F8",
+  "F11": "F11",
+  "Numpad0": "NUM 0",
+  "Numpad1": "NUM 1",
+  "Numpad2": "NUM 2",
+  "Numpad3": "NUM 3",
+  "Numpad4": "NUM 4",
+  "Numpad5": "NUM 5",
+  "Numpad6": "NUM 6",
+  "Numpad7": "NUM 7",
+  "Numpad8": "NUM 8",
+  "Numpad9": "NUM 9",
+  "NumpadDecimal": "NUM POINT",
+  "NumpadAdd": "NUM PLUS",
+  "NumpadSubtract": "NUM MINUS",
+  "NumpadMultiply": "NUM TIMES",
+  "NumpadDivide": "NUM DIVIDE",
+  "Semicolon": "SEMICOLON",
+  "Equal": "EQUALS",
+  "Comma": "COMMA",
+  "Minus": "MINUS",
+  "Period": "PERIOD",
+  "Slash": "SLASH",
+  "Backquote": "BACKQUOTE",
+  "BracketLeft": "LEFT BRACKET",
+  "Backslash": "BACKSLASH",
+  "BracketRight": "RIGHT BRACKET",
+  "Quote": "APOSTROPHE"
+ }
+}
