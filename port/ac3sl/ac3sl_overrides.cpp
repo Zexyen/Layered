@@ -14,26 +14,12 @@ extern const std::size_t kGuestFunctionCount;
 }  // namespace layered_ac3sl
 
 namespace layered {
+
+void RegisterAc3SlSound();  // ac3sl_sound.cpp
+
 namespace {
 
 void NoOp(lifted::Context&) {}
-
-// Temporary bring-up stub for FSSD.IRX (RPC 0x101A, Silent Line's modular
-// sound dispatcher) while native shared sound + FSSD v2 RPC adapter (or
-// IOP-side sceSifBindRpc/sceSifCallRpc callbacks) is implemented.
-std::vector<u8> FssdRpcStub(u32 procedure, const std::vector<u8>& /*data*/) {
-    static u32 logged = 0;
-    if (logged < 24) {
-        ++logged;
-        std::fprintf(stderr, "[layered/ac3sl] FSSD RPC 0x101A proc 0x%08X (stub)\n", procedure);
-    }
-    std::vector<u8> out(64, 0);
-    // 0x40000800 (FSSDSYTH transfer/ready status poll): EE spins until non-zero.
-    if (procedure == 0x40000800u) {
-        out[0] = 1;
-    }
-    return out;
-}
 
 void RegisterAc3SlOverrides() {
     // Sony SDK 2.7.0 libkernl BIOS patchers (copy kernel-mode patch stubs to
@@ -44,13 +30,7 @@ void RegisterAc3SlOverrides() {
     ps2host::Override(0x00310D30u, TerminateThreadWorkaround,
                       "TerminateThread -> SuspendThread (prevents FMV defaultTh starvation)");
 
-    // Bring-up: run Sony's SDRDRV/MOD* modules in the IOP VM, and stub FSSD
-    // (0x101A) until native shared sound + FSSD v2 RPC adapter is implemented.
-    ps2host::iop::RunModule("MODMIDI.IRX");
-    ps2host::iop::RunModule("MODHSYN.IRX");
-    ps2host::iop::RunModule("MODSEIN.IRX");
-    ps2host::iop::RunModule("SDRDRV.IRX");
-    ps2host::RegisterRpcServer(0x101Au, FssdRpcStub);
+    RegisterAc3SlSound();
 
     // TODO(layered/ac3sl): Map SLUS_206.44 addresses for:
     //  - libmpeg (PsIIlibmpeg 2700) native progressive video HLE + FMV kick
