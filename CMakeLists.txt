@@ -55,12 +55,14 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/layered_main.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/common_overrides.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/launcher.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/fmv.cpp
 )
 
 set(LAYERED_GEN_SOURCES "")
 
 if(LAYERED_INCLUDE_AC3)
-    list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_overrides.cpp)
+    list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_overrides.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_fmv.cpp)
     file(GLOB LAYERED_AC3_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3/*.cpp")
     if(NOT LAYERED_AC3_GEN)
         message(FATAL_ERROR
@@ -71,7 +73,8 @@ if(LAYERED_INCLUDE_AC3)
 endif()
 
 if(LAYERED_INCLUDE_AC3SL)
-    list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_overrides.cpp)
+    list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_overrides.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_fmv.cpp)
     file(GLOB LAYERED_AC3SL_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3sl/*.cpp")
     if(NOT LAYERED_AC3SL_GEN)
         message(FATAL_ERROR
