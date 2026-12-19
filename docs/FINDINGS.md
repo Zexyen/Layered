@@ -87,8 +87,10 @@ Both games reach their first mission with the scripts in
 `games/<id>/port/runs/first_mission.args` (replace `{memcard}` with an empty
 directory): AC3 the Raven test (moving through the city at frame ~6100), SL
 "Eliminate Rogue Engineer" in Old Layered (walking to the A BLOCK gate at
-~6900). Headless `--gpu` frames match the software GS (PSNR 34-39 dB). Weapon
-fire is not confirmed yet in either game (AC3's rifle counter stays 200/200).
+~6900). Headless `--gpu` frames match the software GS (PSNR 34-39 dB). Both
+scripts fire the rifle with Square, the default fire button in both games (R1
+turns, Triangle changes weapon): holding it 300 frames takes the rifle from
+200 to 107 rounds in AC3 and Silent Line alike.
 
 ## FMV (native libmpeg HLE)
 
