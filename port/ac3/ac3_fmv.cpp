@@ -24,7 +24,6 @@ void RegisterAc3Fmv() {
     // by masked instruction signature and by the libmpeg call pattern of the
     // movie players at 0x00164818 / 0x001D42F8. sceMpegDemuxPss(Ring) and
     // sceMpegAddStrCallback are not called: the game demuxes PSS itself.
-    ps2host::SessionSetting("native_video", "on");
     ps2host::RegisterSceMpegFunction("sceMpegInit", 0x002E92B0u);
     ps2host::RegisterSceMpegFunction("sceMpegCreate", 0x002E9350u);
     ps2host::RegisterSceMpegFunction("sceMpegDelete", 0x002E9558u);
