@@ -41,8 +41,6 @@ void RegisterAc3SlOverrides() {
     // implements the EE kernel services natively.
     ps2host::Override(0x00318E60u, NoOp, "SDK 2.7.0 _InitAlarm kernel patch (host alarms stand)");
     ps2host::Override(0x00319D10u, NoOp, "SDK 2.7.0 kernel 0x80075000 patch (host kernel stands)");
-    ps2host::Override(0x00310D30u, TerminateThreadWorkaround,
-                      "TerminateThread -> SuspendThread (prevents FMV defaultTh starvation)");
 
     // Bring-up: run Sony's SDRDRV/MOD* modules in the IOP VM, and stub FSSD
     // (0x101A) until native shared sound + FSSD v2 RPC adapter is implemented.

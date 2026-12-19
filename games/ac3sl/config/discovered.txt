@@ -2,3 +2,6 @@
 # Format: <run_addr> <source_addr>
 # 0x003333A0: atexit() immediately following noreturn abort() at 0x00333388.
 0x003333A0 0x003333A0
+# 0x001001D8: a function right after crt0's Exit stub (`addiu $v1, $zero, 0x23; syscall`
+# at 0x001001D0), merged into it by analysis; called through the pointer at 0x0033EB2C.
+0x001001D8 0x001001D8
