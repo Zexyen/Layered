@@ -56,6 +56,14 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/common_overrides.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/launcher.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/fmv.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/fs.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/ads.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/apm.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/sdr.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/syn.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/seq.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/mixer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/spatial.cpp
 )
 if(WIN32)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/layered.rc)
@@ -73,7 +81,8 @@ set(LAYERED_GEN_SOURCES "")
 
 if(LAYERED_INCLUDE_AC3)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_overrides.cpp
-                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_fmv.cpp)
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_fmv.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_sound.cpp)
     file(GLOB LAYERED_AC3_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3/*.cpp")
     if(NOT LAYERED_AC3_GEN)
         message(FATAL_ERROR
@@ -85,7 +94,8 @@ endif()
 
 if(LAYERED_INCLUDE_AC3SL)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_overrides.cpp
-                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_fmv.cpp)
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_fmv.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_sound.cpp)
     file(GLOB LAYERED_AC3SL_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3sl/*.cpp")
     if(NOT LAYERED_AC3SL_GEN)
         message(FATAL_ERROR
@@ -130,3 +140,13 @@ if(WIN32)
         target_compile_options(layered PRIVATE /Z7)
     endif()
 endif()
+
+# The native sound core's tests (port/sound/test_sound_mixer.cpp, from Deimos):
+#   cmake --build <dir> --target layered_sound_tests && <dir>/layered_sound_tests
+set(LAYERED_SOUND_SOURCES ${LAYERED_PORT_SOURCES})
+list(FILTER LAYERED_SOUND_SOURCES INCLUDE REGEX "/port/sound/")
+add_executable(layered_sound_tests EXCLUDE_FROM_ALL ${LAYERED_SOUND_SOURCES}
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/test_sound_mixer.cpp)
+target_include_directories(layered_sound_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/engine/host/src)
+target_link_libraries(layered_sound_tests PRIVATE ps2host steamaudio_headers)
+ps2_copy_steam_audio_runtime(layered_sound_tests)
