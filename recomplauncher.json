@@ -1,0 +1,671 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Layered",
+  "repo": "Zexyen/Layered",
+  "inputs": [
+    {
+      "id": "ac3",
+      "label": "Your disc image (.iso, .chd, or .cue with .bin) of Armored Core 3 (USA), serial SLUS-20435.",
+      "help": "NTSC-U PlayStation 2 release (SLUS-20435). Verified by SYSTEM.CNF and the SLUS_204.35 SHA-256. Optional: add the game or games you own.",
+      "role": "game",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso",
+            "chd",
+            "cue",
+            "bin"
+          ]
+        }
+      ],
+      "check": {
+        "iso9660": "SLUS_204.35",
+        "ids": [
+          "SLUS-20435"
+        ],
+        "sha256": "4162d80ce7747b922e83d13e867295274a122b11c791684e512574e8f093914c"
+      }
+    },
+    {
+      "id": "ac3sl",
+      "label": "Your disc image (.iso, .chd, or .cue with .bin) of Silent Line: Armored Core (USA), serial SLUS-20644.",
+      "help": "NTSC-U PlayStation 2 release (SLUS-20644). Verified by SYSTEM.CNF and the SLUS_206.44 SHA-256. Optional: add the game or games you own.",
+      "role": "game",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso",
+            "chd",
+            "cue",
+            "bin"
+          ]
+        }
+      ],
+      "check": {
+        "iso9660": "SLUS_206.44",
+        "ids": [
+          "SLUS-20644"
+        ],
+        "sha256": "50855902c33cf83b018f97650bd1ca5cd32f32fbc8e3f52bfd011ab892b017e4"
+      }
+    }
+  ],
+  "start": {
+    "program": [
+      "layered.exe",
+      "Layered-PC-linux-x64.AppImage",
+      "layered"
+    ],
+    "args": [
+      "--data",
+      "{data}",
+      "--disc-ac3={input:ac3}",
+      "--disc-ac3sl={input:ac3sl}"
+    ]
+  },
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "vulkan": "1.1"
+      }
+    },
+    "linux": {
+      "glibc": "2.35",
+      "graphics": {
+        "vulkan": "1.1"
+      }
+    }
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/pc_settings.ini"
+        }
+      ]
+    }
+  ],
+  "saves": [
+    "{data}/memcard",
+    "{data}/pc_settings.ini"
+  ],
+  "folders": {
+    "data": [
+      {
+        "path": "{data}"
+      }
+    ],
+    "saves": [
+      {
+        "path": "{data}/memcard"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}"
+      }
+    ],
+    "mods": [
+      {
+        "path": "{data}/texture pack"
+      }
+    ]
+  },
+  "looks": {
+    "graphics": "vulkan"
+  },
+  "exit_codes": {
+    "65": "The disc image isn't a valid copy of the game you picked: Armored Core 3 needs SLUS-20435 (USA) and Silent Line: Armored Core needs SLUS-20644 (USA). Pick your copy again on the game's page.",
+    "66": "The Armored Core 3 or Silent Line disc image could not be found. Pick your copy again on the game's page.",
+    "70": "Your processor doesn't support AVX2 or SSE4.1, which Layered requires."
+  },
+  "groups": [
+    {
+      "id": "Advanced",
+      "advanced": true
+    }
+  ],
+  "settings": [
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "group": "Display",
+      "help": "Internal rendering resolution. Higher scales are sharper and use more GPU; 6x is 4K.",
+      "choices": [
+        {
+          "label": "1x (640x448)",
+          "set": {
+            "resolution": "original"
+          }
+        },
+        {
+          "label": "2x (1280x896)",
+          "set": {
+            "resolution": "2x"
+          }
+        },
+        {
+          "label": "3x (1920x1344)",
+          "set": {
+            "resolution": "3x"
+          }
+        },
+        {
+          "label": "4x (2560x1792)",
+          "set": {
+            "resolution": "4x"
+          }
+        },
+        {
+          "label": "5x (3200x2240)",
+          "set": {
+            "resolution": "5x"
+          }
+        },
+        {
+          "label": "6x (4K)",
+          "set": {
+            "resolution": "6x"
+          }
+        },
+        {
+          "label": "Match Display",
+          "set": {
+            "resolution": "display"
+          }
+        }
+      ],
+      "defaults": {
+        "resolution": "original"
+      }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect Ratio",
+      "group": "Display",
+      "help": "The picture's shape. Without widescreen patches for AC3 and Silent Line, 16:9 stretches the picture.",
+      "choices": [
+        {
+          "label": "4:3",
+          "set": {
+            "aspect": "4:3"
+          }
+        },
+        {
+          "label": "16:9",
+          "set": {
+            "aspect": "16:9"
+          }
+        },
+        {
+          "label": "Auto (Fill Window)",
+          "set": {
+            "aspect": "auto"
+          }
+        }
+      ],
+      "defaults": {
+        "aspect": "4:3"
+      }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Fullscreen",
+      "group": "Display",
+      "help": "Play in a window or fullscreen. Alt+Enter or F11 also toggles it in-game.",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "fullscreen": "off"
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "fullscreen": "on"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "off"
+      }
+    },
+    {
+      "id": "fullscreen_mode",
+      "label": "Fullscreen Mode",
+      "group": "Display",
+      "help": "Borderless switches cleanly between windows; Exclusive switches the display to 60 or 120 Hz.",
+      "choices": [
+        {
+          "label": "Borderless",
+          "set": {
+            "fullscreen_mode": "borderless"
+          }
+        },
+        {
+          "label": "Exclusive (60/120 Hz)",
+          "set": {
+            "fullscreen_mode": "exclusive"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen_mode": "borderless",
+        "fullscreen": "off"
+      },
+      "when": {
+        "fullscreen": "on"
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Display",
+      "help": "Wait for the screen refresh to prevent tearing.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "vsync": "off"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "vsync": "on"
+          }
+        }
+      ],
+      "defaults": {
+        "vsync": "off"
+      }
+    },
+    {
+      "id": "vrr",
+      "label": "Variable Refresh Rate",
+      "group": "Display",
+      "help": "Sync presentation with a G-Sync or FreeSync display.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "vrr": "off"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "vrr": "on"
+          }
+        }
+      ],
+      "defaults": {
+        "vrr": "off"
+      }
+    },
+    {
+      "id": "hdr",
+      "label": "HDR Output",
+      "group": "Display",
+      "help": "Output HDR10 or scRGB on supported displays, expanding bright highlights while keeping menus at paper white.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "hdr": "off"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "hdr": "on"
+          }
+        }
+      ],
+      "defaults": {
+        "hdr": "off"
+      }
+    },
+    {
+      "id": "hdr_peak_nits",
+      "label": "HDR Peak Brightness (nits)",
+      "group": "Display",
+      "help": "Match your HDR display's peak luminance in nits.",
+      "slider": {
+        "key": "hdr_peak_nits",
+        "min": 400,
+        "max": 2000,
+        "step": 100,
+        "format": "%d"
+      },
+      "defaults": {
+        "hdr_peak_nits": "1000",
+        "hdr": "off"
+      },
+      "when": {
+        "hdr": "on"
+      }
+    },
+    {
+      "id": "hdr_paper_white",
+      "label": "HDR Paper White (nits)",
+      "group": "Display",
+      "help": "Reference SDR white and UI brightness in nits while HDR is active.",
+      "slider": {
+        "key": "hdr_paper_white",
+        "min": 100,
+        "max": 400,
+        "step": 25,
+        "format": "%d"
+      },
+      "defaults": {
+        "hdr_paper_white": "200",
+        "hdr": "off"
+      },
+      "when": {
+        "hdr": "on"
+      }
+    },
+    {
+      "id": "antialiasing",
+      "label": "Anti-Aliasing",
+      "group": "Graphics",
+      "help": "Post-process edge smoothing: FXAA is fast and soft, SMAA is sharper.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "antialiasing": "off"
+          }
+        },
+        {
+          "label": "FXAA",
+          "set": {
+            "antialiasing": "fxaa"
+          }
+        },
+        {
+          "label": "SMAA",
+          "set": {
+            "antialiasing": "smaa"
+          }
+        }
+      ],
+      "defaults": {
+        "antialiasing": "off"
+      }
+    },
+    {
+      "id": "msaa",
+      "label": "MSAA",
+      "group": "Graphics",
+      "help": "Multisample anti-aliasing on 3D geometry edges.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "msaa": "off"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "msaa": "2x"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "msaa": "4x"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "msaa": "8x"
+          }
+        }
+      ],
+      "defaults": {
+        "msaa": "off"
+      }
+    },
+    {
+      "id": "hd_textures",
+      "label": "Built-in HD Texture Pack",
+      "group": "Graphics",
+      "help": "Real-time GPU edge-aware texture upscaling with mipmaps and 16x anisotropic filtering. Press Tab in-game to compare.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "hd_textures": "on"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "hd_textures": "off"
+          }
+        }
+      ],
+      "defaults": {
+        "hd_textures": "on"
+      }
+    },
+    {
+      "id": "hd_texture_scale",
+      "label": "HD Texture Scale",
+      "group": "Graphics",
+      "help": "Upscale factor for the built-in HD texture pack.",
+      "choices": [
+        {
+          "label": "2x",
+          "set": {
+            "hd_texture_scale": "2x"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "hd_texture_scale": "4x"
+          }
+        }
+      ],
+      "defaults": {
+        "hd_texture_scale": "4x",
+        "hd_textures": "on"
+      },
+      "when": {
+        "hd_textures": "on"
+      }
+    },
+    {
+      "id": "texture_pack",
+      "label": "Custom Texture Pack",
+      "group": "Graphics",
+      "help": "Load custom PCSX2-format replacement textures from the mods folder.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "texture_pack": "on"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "texture_pack": "off"
+          }
+        }
+      ],
+      "defaults": {
+        "texture_pack": "on"
+      }
+    },
+    {
+      "id": "master_volume",
+      "label": "Master Volume",
+      "group": "Audio",
+      "help": "Overall game volume from 0% to 100%.",
+      "slider": {
+        "key": "master_volume",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%d"
+      },
+      "defaults": {
+        "master_volume": "50"
+      }
+    },
+    {
+      "id": "frame_pacing",
+      "label": "Frame Pacing",
+      "group": "Advanced",
+      "help": "Pace frame presentation evenly for smooth motion.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "frame_pacing": "on"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "frame_pacing": "off"
+          }
+        }
+      ],
+      "defaults": {
+        "frame_pacing": "on"
+      }
+    },
+    {
+      "id": "refresh_lock",
+      "label": "Refresh Lock",
+      "group": "Advanced",
+      "help": "Lock frame timing to the display refresh rate when VRR is off.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "refresh_lock": "on"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "refresh_lock": "off"
+          }
+        }
+      ],
+      "defaults": {
+        "refresh_lock": "on"
+      }
+    },
+    {
+      "id": "gpu_boost",
+      "label": "GPU Boost",
+      "group": "Advanced",
+      "help": "Keep NVIDIA GPU clocks steady to avoid hitches; turn off to save battery.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "gpu_boost": "on"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "gpu_boost": "off"
+          }
+        }
+      ],
+      "defaults": {
+        "gpu_boost": "on"
+      }
+    },
+    {
+      "id": "fps_counter",
+      "label": "FPS Counter",
+      "group": "Advanced",
+      "help": "Show the frame rate in the corner of the screen. F1 also toggles it.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fps_counter": "off"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fps_counter": "on"
+          }
+        }
+      ],
+      "defaults": {
+        "fps_counter": "off"
+      }
+    },
+    {
+      "id": "fps_detail",
+      "label": "Detailed FPS Stats",
+      "group": "Advanced",
+      "help": "Show CPU thread and GPU load alongside the FPS counter.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fps_detail": "off"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fps_detail": "on"
+          }
+        }
+      ],
+      "defaults": {
+        "fps_detail": "off",
+        "fps_counter": "off"
+      },
+      "when": {
+        "fps_counter": "on"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Open Saves Folder",
+      "help": "Your virtual PS2 memory card saves.",
+      "open": "saves"
+    },
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "help": "Custom PCSX2-format HD texture packs (PNG or DDS).",
+      "open": "mods"
+    },
+    {
+      "id": "cache",
+      "label": "Clear Shader Cache",
+      "help": "Vulkan GPU pipeline cache. Clearing forces pipelines to rebuild on the next start.",
+      "clear": "data/cache"
+    }
+  ]
+}

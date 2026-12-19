@@ -51,10 +51,38 @@ endif()
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/engine/host ${CMAKE_BINARY_DIR}/ps2host)
 include(${CMAKE_CURRENT_LIST_DIR}/engine/cmake/steam_audio.cmake)
 
+# The in-window Affogato launcher's embedded fonts (OFL) and brand art.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(LAYERED_LAUNCHER_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/launcher_generated)
+set(LAYERED_LAUNCHER_FONTS_INC ${LAYERED_LAUNCHER_GEN_DIR}/launcher_fonts.inc)
+set(LAYERED_LAUNCHER_ART_INC ${LAYERED_LAUNCHER_GEN_DIR}/launcher_art.inc)
+set(LAYERED_FONTS_DIR ${CMAKE_CURRENT_LIST_DIR}/port/fonts)
+set(LAYERED_ART_ICON ${CMAKE_CURRENT_LIST_DIR}/assets/icon.png)
+set(LAYERED_ART_PATCH ${CMAKE_CURRENT_LIST_DIR}/docs/brand/patch/layered-patch-1024.png)
+add_custom_command(
+    OUTPUT ${LAYERED_LAUNCHER_FONTS_INC} ${LAYERED_LAUNCHER_ART_INC}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/port/gen_launcher_assets.py
+            --fonts ${LAYERED_FONTS_DIR}
+            --out-fonts ${LAYERED_LAUNCHER_FONTS_INC}
+            --art-icon ${LAYERED_ART_ICON}
+            --art-patch ${LAYERED_ART_PATCH}
+            --out-art ${LAYERED_LAUNCHER_ART_INC}
+    DEPENDS ${CMAKE_CURRENT_LIST_DIR}/port/gen_launcher_assets.py
+            ${LAYERED_FONTS_DIR}/orbitron-700.ttf
+            ${LAYERED_FONTS_DIR}/orbitron-900.ttf
+            ${LAYERED_FONTS_DIR}/rajdhani-600.ttf
+            ${LAYERED_FONTS_DIR}/rajdhani-700.ttf
+            ${LAYERED_ART_ICON}
+            ${LAYERED_ART_PATCH}
+    COMMENT "Generating the Layered Affogato launcher's fonts and art")
+
 set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/layered_main.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/common_overrides.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/launcher.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/affogato_ui.cpp
+    ${LAYERED_LAUNCHER_FONTS_INC}
+    ${LAYERED_LAUNCHER_ART_INC}
 )
 if(WIN32)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/layered.rc)
@@ -96,7 +124,7 @@ if(TARGET ps2_cpu_check)
     target_link_libraries(layered PRIVATE ps2_cpu_check)
 endif()
 target_link_libraries(layered PRIVATE ps2host steamaudio_headers)
-target_include_directories(layered PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
+target_include_directories(layered PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port ${LAYERED_LAUNCHER_GEN_DIR})
 
 target_compile_definitions(layered PRIVATE
     LAYERED_VERSION="${LAYERED_VERSION}"

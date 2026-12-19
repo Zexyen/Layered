@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ps2host/platform.h"
@@ -177,6 +178,7 @@ int main(int argc, char** argv) {
     std::string title_arg;
     std::string disc_arg;
     std::string data_arg;
+    std::vector<std::pair<std::string, std::string>> game_discs;   // --disc-<slug>=<image>
     bool no_launcher = false;
     bool explicit_launcher = false;
     bool has_host_args = false;
@@ -193,7 +195,10 @@ int main(int argc, char** argv) {
             disc_arg = argv[++i];
             forwarded.push_back("--disc");
             forwarded.push_back(disc_arg);
-            has_host_args = true;
+        } else if (arg.rfind("--disc-", 0) == 0 && arg.find('=') != std::string::npos) {
+            // A launcher's disc for each game (recomplauncher.json): kept as that game's disc setting.
+            const std::size_t eq = arg.find('=');
+            game_discs.emplace_back(arg.substr(7, eq - 7), arg.substr(eq + 1));
         } else if (arg == "--data" && i + 1 < argc) {
             data_arg = argv[++i];
             forwarded.push_back("--data");
@@ -221,7 +226,20 @@ int main(int argc, char** argv) {
     std::filesystem::path exe_path, exe_dir, data_dir;
     ResolvePaths(&exe_path, &exe_dir, &data_dir, data_arg);
     ps2host::LoadSettings((data_dir / "pc_settings.ini").string());
+    for (const auto& [slug, image] : game_discs) {
+        const layered::GameSpec* spec = layered::FindGameBySlug(slug);
+        if (!spec) {
+            std::fprintf(stderr, "[layered] --disc-%s: no such game in this build (ignored)\n", slug.c_str());
+        } else if (!image.empty()) {
+            ps2host::SetSetting(spec->disc_setting, image);
+        }
+    }
     layered::RegisterUnifiedLauncher();
+
+    // PS2HOST_LAUNCHER_DUMP=<dir>: the launcher's screens as BMPs, with no window (a headless look at it).
+    if (const char* dump = std::getenv("PS2HOST_LAUNCHER_DUMP"); dump && *dump) {
+        return layered::DumpLauncherScreens(dump, data_dir.string(), exe_dir.string()) ? 0 : 1;
+    }
 
     const layered::GameSpec* chosen = nullptr;
     if (!title_arg.empty()) {
@@ -233,11 +251,30 @@ int main(int argc, char** argv) {
             return 2;
         }
     } else if (!disc_arg.empty()) {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(std::filesystem::u8path(disc_arg), ec)) {
+            std::fprintf(stderr, "[layered] disc image not found: %s\n", disc_arg.c_str());
+            return 66;
+        }
         std::string problem;
         chosen = layered::DetectGameFromDisc(disc_arg, &problem);
         if (!chosen) {
             std::fprintf(stderr, "[layered] %s: %s\n", disc_arg.c_str(), problem.c_str());
-            return 2;
+            return 65;
+        }
+    }
+    // A disc given with --title must be that game's (exit codes 66 and 65: recomplauncher.json, the launchers).
+    if (chosen && !title_arg.empty() && !disc_arg.empty()) {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(std::filesystem::u8path(disc_arg), ec)) {
+            std::fprintf(stderr, "[layered] %s disc image not found: %s\n", chosen->title, disc_arg.c_str());
+            return 66;
+        }
+        std::string problem;
+        if (!layered::VerifyDiscForGame(*chosen, disc_arg, &problem)) {
+            std::fprintf(stderr, "[layered] %s isn't the %s (%s) disc: %s\n", disc_arg.c_str(), chosen->title,
+                         chosen->executable, problem.c_str());
+            return 65;
         }
     }
 
