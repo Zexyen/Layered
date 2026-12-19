@@ -1,4 +1,5 @@
 #include "ac3/ac3_port.h"
+#include "ac3/ac3_fmv.h"
 
 #include <cstdio>
 #include <vector>
@@ -46,6 +47,7 @@ void RegisterAc3Overrides() {
     ps2host::iop::RunModule("FSIOPSND.IRX");
     ps2host::iop::RunModule("FSIOPAPM.IRX");
     ps2host::RegisterRpcServer(0x3000u, AciopssRpcStub);
+    RegisterAc3Fmv();
 
     // TODO(layered/ac3): Map SLUS_204.35 addresses for:
     //  - libmpeg (PsIIlibmpeg 2420) native progressive video HLE + FMV kick
