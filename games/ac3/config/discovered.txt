@@ -1,0 +1,5 @@
+# Runtime-discovered or unreached entry points for Armored Core 3 (SLUS_204.35).
+# Format: <run_addr> <source_addr>
+# 0x001527F8: a method reached only through the pointer table at 0x004BB360
+# (entry 0x004BB3B4); analysis leaves it unlifted between F_00152798 and F_0015283C.
+0x001527F8 0x001527F8

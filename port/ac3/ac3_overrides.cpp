@@ -36,8 +36,6 @@ void RegisterAc3Overrides() {
     // implements the EE kernel services natively.
     ps2host::Override(0x002DAFB8u, NoOp, "SDK 2.4.2 _InitAlarm kernel patch (host alarms stand)");
     ps2host::Override(0x002E2A38u, NoOp, "SDK 2.4.2 kernel 0x80075000 patch (host kernel stands)");
-    ps2host::Override(0x002DA0B0u, TerminateThreadWorkaround,
-                      "TerminateThread -> SuspendThread (prevents FMV defaultTh starvation)");
 
     // Bring-up: run Armored Core 3's original synth/MIDI/SE IOP modules in the
     // engine's IOP VM, and stub ACIOPSS (0x3000) until native sound/ADS is wired.
