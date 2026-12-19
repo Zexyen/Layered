@@ -32,6 +32,12 @@ namespace {
 using sound::Arg;
 using sound::Reply;
 
+// ACIOPSS's own channels. Each is a core's sound-data input, which FSIOPSND's
+// ADS uses too: the original keeps a table of its own (0x5C20), so its Setup
+// takes the core over from a stream FSIOPSND left there instead of failing.
+// shortcut: FSIOPSND's init (0x10, ads::Reset) still drops an ACIOPSS stream; give ads.cpp per-owner state if in-game music cuts out after one.
+bool owned[2] = {};
+
 u32 AdsStatus(u32 ch) {
     switch (sound::ads::State(ch)) {
     case 0: return 0;
@@ -52,19 +58,31 @@ std::vector<u8> AciopssRpc(u32 procedure, const std::vector<u8>& data) {
         std::fprintf(stderr, "[sound] ACIOPSS 0x%X %08X %08X %08X %08X\n", unsigned(procedure), unsigned(w1),
                      unsigned(w2), unsigned(w3), unsigned(w4));
     switch (procedure & 0xFFFF0) {
-    case 0x0: return Reply(0);   // acadsFunc_Init + acvagFunc_Init: nothing of ours to reset
+    case 0x0:  // acadsFunc_Init (0x1FE4) + acvagFunc_Init: both channels idle at full volume
+        for (u32 c = 0; c < 2; ++c) {
+            if (owned[c] && ads::State(c)) ads::Close(c);
+            owned[c] = false;
+            if (!ads::State(c)) ads::Volume(c, 0x7FFF, 0x7FFF);  // (not a stream FSIOPSND is playing)
+        }
+        return Reply(0);
     case 0x30: return Reply(0);  // binds the EE's server for the VAG kicks: none here
     // shortcut: QueryMaxFreeMemSize's answer is a constant, not the IOP heap's; ask the VM if a caller relies on it.
     case 0x20: return Reply(0x100000);
     case 0x1000: {  // acadsFunc_Setup(ch, lsn, ring, size)
-        if (!w3 || w3 + w4 > 0x1FFFFF || ads::SetWithLsn(ch, w2, w4, w3)) return Reply(0xFFFFFFFF);
+        if (!w3 || w3 + w4 > 0x1FFFFF) return Reply(0xFFFFFFFF);
+        if (!owned[ch] && ads::State(ch)) ads::Close(ch);
+        if (ads::SetWithLsn(ch, w2, w4, w3)) return Reply(0xFFFFFFFF);
+        owned[ch] = true;
         while (!ads::Sync()) {}  // the header and the preload: the disc reads are instant
         return Reply(0);
     }
     case 0x1010: return Reply(u32(ads::Start(ch, w2 ? 1 : 0)));
     case 0x1020: return Reply(AdsStatus(ch));
     case 0x1030: return Reply(u32(ads::Pause(ch)));
-    case 0x1040: return Reply(ads::State(ch) ? u32(ads::Close(ch)) : 0xFFFFFFFF);
+    case 0x1040:
+        if (!owned[ch] || !ads::State(ch)) return Reply(0xFFFFFFFF);
+        owned[ch] = false;
+        return Reply(u32(ads::Close(ch)));
     case 0x1050: return Reply(u32(ads::Volume(ch, u16(w2), u16(w3))));
     case 0x1060: return Reply(1);  // acadsFunc_OpenSync: 1, nothing left to open
     case 0x1070:  // acadsFunc_Reverb(core, on): the core's sound-data input into its reverb, or not

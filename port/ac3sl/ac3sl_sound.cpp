@@ -71,6 +71,8 @@ std::vector<u8> Synth(u32 p, const std::vector<u8>& data) {
     }
     case 0x11D00: return Reply(se_buffer);  // hsynGetSeStreamBuffer
     case 0xFF00: return Reply(0);           // hsynSetDebugFlag
+    // shortcut: hsynSetCslMidiStream (no FSIOPSND counterpart) is acknowledged, not applied; port it if SE streams go missing.
+    case 0x11100: return Reply(0);
     case 0x400700: case 0x411C00:  // the struct is the request itself, as FSIOPSND's
         return sound::fs::Rpc(q >> 4, data);
     }
@@ -106,7 +108,7 @@ std::vector<u8> Ads(u32 p, const std::vector<u8>& data) {
         }
         ads::Reset();
         ads_master = 0x3FFF;
-        return Reply(0);  // (no result stored)
+        return Reply(1);  // adsSystemInit's result (FSSDADS 0x1184)
     case 0x30000:  // adsSystemStart: the playing streams' transfers again, the master volumes
         for (u32 core = 2; core-- > 0;) {
             ads::Restart(core, true);
@@ -154,11 +156,16 @@ std::vector<u8> FssdRpc(u32 procedure, const std::vector<u8>& data) {
     switch (procedure >> 28) {
     case 0:  // FSSD's own (EeToIopRpcDispatch, FSSD 0x144)
         switch (p) {
-        case 0x10000:  // InitSpu, once: libsd up, both cores' master volumes full
-            sound::mixer::Init();
-            sound::mixer::SetCoreMainVolume(0, 0x3FFF, 0x3FFF);
-            sound::mixer::SetCoreMainVolume(1, 0x3FFF, 0x3FFF);
+        case 0x10000: {  // InitSpu, once (FSSD 0x6D0 guard): libsd up, both cores' master volumes full
+            static bool spu_up = false;
+            if (!spu_up) {
+                spu_up = true;
+                sound::mixer::Init();
+                sound::mixer::SetCoreMainVolume(0, 0x3FFF, 0x3FFF);
+                sound::mixer::SetCoreMainVolume(1, 0x3FFF, 0x3FFF);
+            }
             return Reply(0);
+        }
         case 0x20000: return Reply(0);  // binds the EE's 0x102A server for FSSDEVAG's callbacks: none here
         // shortcut: QueryMaxFreeMemSize's answer is a constant, not the IOP heap's; ask the VM if a caller relies on it.
         case 0x30000: return Reply(0x100000);
@@ -175,7 +182,7 @@ std::vector<u8> FssdRpc(u32 procedure, const std::vector<u8>& data) {
         if (log_calls) std::fprintf(stderr, "[sound] FSSDEVAG 0x%X (not played)\n", unsigned(p));
         return Reply(0);
     }
-    return Reply(0xFFFFFFFF);
+    return Reply(0);  // a plugin slot nothing registered: FSSD skips the call, word 0 stays 0
 }
 
 std::vector<u8> FssdStub(u32 procedure, const std::vector<u8>&) {
