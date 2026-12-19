@@ -1,0 +1,116 @@
+# Layered
+
+A unified native PC port of *Armored Core 3* (PS2, NTSC-U, `SLUS-20435`) and
+*Silent Line: Armored Core* (PS2, NTSC-U, `SLUS-20644`), built by static
+recompilation into **one executable / AppImage** on a single
+[ps2-port-engine](https://github.com/Zexyen/ps2-port-engine) lifter and host
+runtime.
+
+> **No game material here.** This repository holds no game code, assets, disc
+> images or BIOS files. You need your own disc image(s) of the games, and
+> everything taken from them stays on your machine.
+
+## Status
+
+Initial unified scaffold (`v0.1.0-dev`), part of the **Nest Program** alongside
+[Phobos](https://github.com/Zexyen/Phobos) (*Armored Core 2*) and
+[Deimos](https://github.com/Zexyen/Deimos) (*Armored Core 2: Another Age*).
+
+- **Single lifter & unified binary (`layered`):** Both `SLUS_204.35` (99.94%
+  lifted) and `SLUS_206.44` (99.95% lifted) are lifted with one
+  `ps2-port-engine` submodule, wrapped into per-game C++ namespaces
+  (`layered_ac3` / `layered_ac3sl`), and linked alongside one deduplicated VU
+  microprogram table (30 programs combined; 16 shared byte-for-byte).
+- **In-window dual-game launcher:** Launching `layered` opens the unified
+  selector to pick *Armored Core 3* or *Silent Line* (with independent disc
+  paths, SHA-256 verification, and a shared memory card directory for AC3 ->
+  Silent Line save transfer), then boots the chosen title in the same window.
+- **Fast dev iteration:** Pass `--games ac3` or `--games ac3sl` to link only
+  one game while iterating, or `--games both` (default) for the unified binary.
+
+Binary, IOP, and VU findings are documented in [docs/FINDINGS.md](docs/FINDINGS.md).
+
+## Layout
+
+```text
+engine/             ps2-port-engine submodule (shared lifter, vurecomp, host, Vulkan GS)
+port/               Shared C++ port layer linked once into `layered`
+  layered_main.cpp  Unified entry point, CLI selector, disc auto-detection
+  launcher.cpp      In-window dual-game selector & disc verification UI
+  common_overrides  Shared Vulkan / fast-load / VU1 / texture upscale defaults
+  ac3/              Armored Core 3 (SLUS_204.35) overrides & IOP sound setup
+  ac3sl/            Silent Line (SLUS_206.44) overrides & FSSD v2 IOP sound setup
+games/
+  ac3/              game.json and config/ for Armored Core 3 (SLUS_204.35)
+  ac3sl/            game.json and config/ for Silent Line (SLUS_206.44)
+scripts/
+  build_layered.py  End-to-end extract -> analyze -> lift -> generate -> build -> run
+docs/
+  FINDINGS.md       Verified disc, ELF, VU, syscall, and IOP audio comparison
+```
+
+Generated lifted C++ (`games/*/src/`), extracted ELFs (`games/*/extracted/`),
+and build artifacts (`build/`) are never committed.
+
+## Requirements
+
+- Linux x86-64 or Windows 10/11 x64
+- Python 3.10+
+- clang (Linux) or Visual Studio 2022 with C++ (Windows), plus CMake and Ninja
+- A GPU with Vulkan 1.1+ and a 64-bit CPU with AVX2 (or `--sse4` for SSE4.1)
+- Your own disc images of *Armored Core 3* (USA, `SLUS-20435`) and/or *Silent
+  Line: Armored Core* (USA, `SLUS-20644`) as `.chd`, `.iso`, or `.cue`/`.bin`.
+
+## Building
+
+Clone with the engine submodule:
+
+```sh
+git clone --recursive https://github.com/Zexyen/Layered.git
+cd Layered
+```
+
+Run the unified pipeline (pointing at your own disc images, or placing them at
+the repository root as `Armored Core 3 (USA).chd` and
+`Silent Line - Armored Core (USA).chd`):
+
+```sh
+python3 scripts/build_layered.py pipeline \
+  --ac3-disc "/path/to/Armored Core 3 (USA).chd" \
+  --sl-disc  "/path/to/Silent Line - Armored Core (USA).chd"
+```
+
+Fast single-game dev build:
+
+```sh
+python3 scripts/build_layered.py pipeline --games ac3   --ac3-disc "/path/to/Armored Core 3 (USA).chd"
+python3 scripts/build_layered.py pipeline --games ac3sl --sl-disc  "/path/to/Silent Line - Armored Core (USA).chd"
+```
+
+## Running
+
+```sh
+# Open the unified in-window game selector (Armored Core 3 / Silent Line)
+./build/layered
+
+# Boot a specific title directly (disc path auto-discovered or passed via --disc)
+./build/layered --title ac3   --disc "/path/to/Armored Core 3 (USA).chd" --window --gpu --audio
+./build/layered --title ac3sl --disc "/path/to/Silent Line - Armored Core (USA).chd" --window --gpu --audio
+
+# Auto-detect title directly from the disc image
+./build/layered --disc "/path/to/Silent Line - Armored Core (USA).chd" --window --gpu --audio
+
+# List compiled titles & lifted function counts
+./build/layered --list-games
+```
+
+## Legal
+
+This is an unofficial fan project, not affiliated with or endorsed by
+FromSoftware or Sony Interactive Entertainment. *Armored Core* is a trademark
+of FromSoftware, Inc. and all other trademarks belong to their owners.
+
+This repository contains original code and documentation only. It redistributes
+no game code or assets and requires the player's own copy of the game(s).
+Original code and documentation are licensed under the MIT License
+([LICENSE](LICENSE)); the `engine` submodule carries its own MIT license.

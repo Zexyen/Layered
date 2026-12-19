@@ -1,0 +1,118 @@
+# Layered: unified native PC port of Armored Core 3 (SLUS-20435) and
+# Silent Line: Armored Core (SLUS-20644), built on ps2-port-engine.
+#
+# Drives a single unified executable (`layered`) containing both games behind
+# one engine, one VU recompiler table, and one runtime game selector.
+# Use scripts/build_layered.py to run extract -> analyze -> lift -> build.
+
+cmake_minimum_required(VERSION 3.20)
+project(layered LANGUAGES C CXX)
+if(WIN32)
+    enable_language(RC)
+endif()
+
+set(LAYERED_VERSION "0.1.0-dev" CACHE STRING "Layered release version")
+set(LAYERED_BUILD_GAMES "both" CACHE STRING "Which games to link into layered: both, ac3, or ac3sl")
+set_property(CACHE LAYERED_BUILD_GAMES PROPERTY STRINGS "both" "ac3" "ac3sl")
+set(LAYERED_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/generated" CACHE PATH
+    "Directory with namespace-wrapped lifted sources, dispatch tables, and VU programs")
+
+string(TOLOWER "${LAYERED_BUILD_GAMES}" _layered_games_lower)
+set(LAYERED_INCLUDE_AC3 OFF)
+set(LAYERED_INCLUDE_AC3SL OFF)
+if(_layered_games_lower STREQUAL "both")
+    set(LAYERED_INCLUDE_AC3 ON)
+    set(LAYERED_INCLUDE_AC3SL ON)
+elseif(_layered_games_lower STREQUAL "ac3")
+    set(LAYERED_INCLUDE_AC3 ON)
+elseif(_layered_games_lower STREQUAL "ac3sl")
+    set(LAYERED_INCLUDE_AC3SL ON)
+else()
+    message(FATAL_ERROR "LAYERED_BUILD_GAMES must be 'both', 'ac3', or 'ac3sl' (got '${LAYERED_BUILD_GAMES}')")
+endif()
+
+# Match ps2-port-engine's static CRT & deterministic float/path flags.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(MSVC)
+    get_filename_component(repo_root ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
+    file(TO_NATIVE_PATH "${repo_root}/" repo_root_native)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        add_compile_options("/clang:-ffile-prefix-map=${repo_root}/="
+                            "/clang:-ffile-prefix-map=${repo_root_native}="
+                            "/clang:-ffp-contract=off")
+    else()
+        add_compile_options("/d1trimfile:${repo_root_native}")
+    endif()
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    get_filename_component(repo_root ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
+    add_compile_options("-ffile-prefix-map=${repo_root}/=" -ffp-contract=off)
+endif()
+
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/engine/host ${CMAKE_BINARY_DIR}/ps2host)
+include(${CMAKE_CURRENT_LIST_DIR}/engine/cmake/steam_audio.cmake)
+
+set(LAYERED_PORT_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/port/layered_main.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/common_overrides.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/launcher.cpp
+)
+
+set(LAYERED_GEN_SOURCES "")
+
+if(LAYERED_INCLUDE_AC3)
+    list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_overrides.cpp)
+    file(GLOB LAYERED_AC3_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3/*.cpp")
+    if(NOT LAYERED_AC3_GEN)
+        message(FATAL_ERROR
+            "No generated AC3 sources in ${LAYERED_GENERATED_DIR}/ac3. "
+            "Run: python3 scripts/build_layered.py pipeline --games ${LAYERED_BUILD_GAMES}")
+    endif()
+    list(APPEND LAYERED_GEN_SOURCES ${LAYERED_AC3_GEN})
+endif()
+
+if(LAYERED_INCLUDE_AC3SL)
+    list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_overrides.cpp)
+    file(GLOB LAYERED_AC3SL_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3sl/*.cpp")
+    if(NOT LAYERED_AC3SL_GEN)
+        message(FATAL_ERROR
+            "No generated Silent Line sources in ${LAYERED_GENERATED_DIR}/ac3sl. "
+            "Run: python3 scripts/build_layered.py pipeline --games ${LAYERED_BUILD_GAMES}")
+    endif()
+    list(APPEND LAYERED_GEN_SOURCES ${LAYERED_AC3SL_GEN})
+endif()
+
+file(GLOB LAYERED_VU_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/vu/*.cpp")
+list(APPEND LAYERED_GEN_SOURCES ${LAYERED_VU_GEN})
+
+add_executable(layered
+    ${LAYERED_PORT_SOURCES}
+    ${LAYERED_GEN_SOURCES}
+)
+
+if(TARGET ps2_cpu_check)
+    target_link_libraries(layered PRIVATE ps2_cpu_check)
+endif()
+target_link_libraries(layered PRIVATE ps2host steamaudio_headers)
+target_include_directories(layered PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
+
+target_compile_definitions(layered PRIVATE
+    LAYERED_VERSION="${LAYERED_VERSION}"
+    LAYERED_GITHUB="Zexyen/Layered"
+    LAYERED_RELEASE="Layered-PC"
+    LAYERED_TARGET="layered"
+    LAYERED_HAS_AC3=$<BOOL:${LAYERED_INCLUDE_AC3}>
+    LAYERED_HAS_AC3SL=$<BOOL:${LAYERED_INCLUDE_AC3SL}>
+)
+
+if(UNIX AND NOT APPLE AND NOT ANDROID)
+    target_link_libraries(layered PRIVATE dl)
+endif()
+ps2_copy_steam_audio_runtime(layered)
+if(WIN32)
+    target_link_libraries(layered PRIVATE comdlg32 winhttp shell32 ole32)
+    if(MSVC)
+        target_link_options(layered PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:Ps2CheckedStart
+                                            /DEBUG /OPT:REF /OPT:ICF "/PDBALTPATH:%_PDB%")
+        target_compile_options(layered PRIVATE /Z7)
+    endif()
+endif()

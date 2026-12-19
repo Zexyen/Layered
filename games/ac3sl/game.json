@@ -1,0 +1,18 @@
+{
+  "name": "Silent Line: Armored Core (SLUS-20644)",
+  "title": "Silent Line: Armored Core",
+  "version": "0.1.0-dev",
+  "iso": "../../Silent Line - Armored Core (USA).chd",
+  "executable": "SLUS_206.44",
+  "executable_sha256": "50855902c33cf83b018f97650bd1ca5cd32f32fbc8e3f52bfd011ab892b017e4",
+  "lto": true,
+  "release": {
+    "name": "Layered-PC",
+    "app_name": "Layered",
+    "github": "Zexyen/Layered"
+  },
+  "layout": {
+    "scratch": "0x01FA0000",
+    "stack_top": "0x01F80000"
+  }
+}
