@@ -60,6 +60,14 @@ if(WIN32)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/layered.rc)
 endif()
 
+# The window icon: assets/icon.png's bytes as a C++ array (layered_icon.inc).
+set(LAYERED_ICON_PNG ${CMAKE_CURRENT_LIST_DIR}/assets/icon.png)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LAYERED_ICON_PNG})
+file(READ ${LAYERED_ICON_PNG} _layered_icon_hex HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _layered_icon_bytes "${_layered_icon_hex}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/layered_icon.inc
+     "namespace layered {\ninline constexpr unsigned char kIconPng[] = {${_layered_icon_bytes}};\n}\n")
+
 set(LAYERED_GEN_SOURCES "")
 
 if(LAYERED_INCLUDE_AC3)
@@ -96,7 +104,7 @@ if(TARGET ps2_cpu_check)
     target_link_libraries(layered PRIVATE ps2_cpu_check)
 endif()
 target_link_libraries(layered PRIVATE ps2host steamaudio_headers)
-target_include_directories(layered PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
+target_include_directories(layered PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port ${CMAKE_CURRENT_BINARY_DIR})
 
 target_compile_definitions(layered PRIVATE
     LAYERED_VERSION="${LAYERED_VERSION}"
