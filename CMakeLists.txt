@@ -56,6 +56,9 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/common_overrides.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/launcher.cpp
 )
+if(WIN32)
+    list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/layered.rc)
+endif()
 
 set(LAYERED_GEN_SOURCES "")
 
