@@ -1258,7 +1258,127 @@ void TestAc3SoundExtensions() {
     }
     mixer::InitBackend(mixer::Backend::Native);
     Check(call_fs(0x81180, {}).size() == 0x100 && call_fs(0x81110, {}).size() == 0x100, "0x81110/0x81180 answer a whole table");
-    Check(reply_u32(call_fs(0x1170, {0, 1})) == 0, "0x1170 finds no SE-sequence voices");
+    Check(reply_u32(call_fs(0x1170, {0, 1})) == 0xFFFFFFFFu, "0x1170 answers -1 for a MIDI port");
+}
+
+/* 15. An SE-mode port (0x1160, the surround setting's ports 4 and 6): FE
+   records key the program of the bank slot their channel names, with their
+   velocity through the sample set's curve, their pan and raw pitch; MIDI
+   on that port is ignored; an FE note-off releases by slot, program, key and
+   id; 0x1170 finds the voices by id; the EE's surround volumes (0x411C0)
+   land on them at the end of the tick. */
+void TestSeModePort() {
+    std::printf("Test 15: SE-mode port (0x1160 FE records, 0x1170, 0x411C0)\n");
+    HeldClock held;
+    using namespace layered::sound;
+    CaptureSession session(mixer::Backend::Native);
+    fs::Init();
+    const auto frame = [] {  // a 60 Hz frame: four ticks, the voices mixed
+        ps2host::AdvanceClock(16'683'333ull);
+        ps2host::iop::Run();
+    };
+    const u32 hd = ps2host::iop::Allocate(0x400);
+    std::memset(Iop(hd, 0x400), 0, 0x400);
+    WriteIopBytes(hd + 0x00, "IECSsreV", 8);
+    WriteIopBytes(hd + 0x10, "IECSdaeH", 8);
+    WriteIopU32(hd + 0x24, 0x40);
+    WriteIopU32(hd + 0x28, 0x90);
+    WriteIopU32(hd + 0x2C, 0xC0);
+    WriteIopU32(hd + 0x30, 0x120);
+    WriteIopBytes(hd + 0x40, "IECSgorP", 8);
+    WriteIopU32(hd + 0x50, 0x14);  // program 0
+    WriteIopU32(hd + 0x54, 0x24);
+    WriteIopU8(hd + 0x58, 1);
+    WriteIopU8(hd + 0x5A, 0x7F);
+    WriteIopU8(hd + 0x5B, 0x40);
+    WriteIopU8(hd + 0x78 + 0x04, 127);  // its split: keys 0..127, set 0
+    WriteIopU8(hd + 0x78 + 0x10, 0x7F);
+    WriteIopU8(hd + 0x78 + 0x11, 0x40);
+    WriteIopBytes(hd + 0x90, "IECStesS", 8);
+    WriteIopU32(hd + 0xA0, 0x14);
+    WriteIopU8(hd + 0xA4 + 0x00, 1);  // velocity curve 1: 0x80 - velocity
+    WriteIopU8(hd + 0xA4 + 0x02, 127);
+    WriteIopU8(hd + 0xA4 + 0x03, 1);
+    WriteIopBytes(hd + 0xC0, "IECSlpmS", 8);
+    WriteIopU32(hd + 0xD0, 0x14);
+    const u32 sm = hd + 0xD4;
+    WriteIopU8(sm + 0x04, 127);
+    WriteIopU8(sm + 0x0B, 60);
+    WriteIopU8(sm + 0x0D, 0x40);
+    WriteIopU8(sm + 0x10, 0x7F);
+    WriteIopU16(sm + 0x12, 0x00FF);
+    WriteIopU16(sm + 0x14, 0x1FC4);
+    WriteIopU8(sm + 0x29, 0x03);
+    WriteIopBytes(hd + 0x120, "IECSigaV", 8);
+    WriteIopU32(hd + 0x130, 0x14);
+    WriteIopU16(hd + 0x138, 48000);
+
+    const u32 bd = ps2host::iop::Allocate(0x100);
+    const std::vector<u8> vag = MakeAdpcmWave(4, true, 1, 1);  // looping: held until released
+    WriteIopBytes(bd, vag.data(), u32(vag.size()));
+    const u32 se_buf = ReplyWord(fs::Rpc(0x10, MakeRpcWords({0})));
+    fs::Rpc(0x1000, MakeRpcWords({0, 0, bd, 0x9000, 0x100}));
+    fs::Rpc(0x1010, MakeRpcWords({0, 4, 0x9000, hd, 0}));
+    Check(ReplyWord(fs::Rpc(0x1160, MakeRpcWords({0, 4, 0}))) == 0, "0x1160 puts port 4 in SE mode");
+    const auto flush = [&](std::vector<u8> bytes) {
+        const std::vector<u8> rec = [&] {
+            std::vector<u8> r = {0xFF, 4, u8(bytes.size())};
+            r.insert(r.end(), bytes.begin(), bytes.end());
+            return r;
+        }();
+        WriteIopU32(se_buf, u32(rec.size()));
+        WriteIopBytes(se_buf + 4, rec.data(), u32(rec.size()));
+        fs::Rpc(0x1080, MakeRpcWords({0}));
+        frame();
+    };
+    // FE, flag 1, id, status A0 (slot 0), program, key, velocity, pan, raw pitch (2 x 7 bits).
+    const auto se = [](u32 id, u8 status, u8 key, u8 vel, u8 pan, u16 pitch) {
+        return std::vector<u8>{0xFE, 1, u8(id), u8(id >> 8), u8(id >> 16), u8(id >> 24), status, 0, key, vel, pan,
+                               u8(pitch & 0x7F), u8(pitch >> 7)};
+    };
+    const auto chstat = [&](u32 ch) { return fs::Rpc(0x1090, MakeRpcWords({0, 4}))[ch]; };  // 1 held, 4 released
+    const auto voices = [&](u32 id) {
+        const u32 n = ReplyWord(fs::Rpc(0x1170, MakeRpcWords({0, 4, id})));
+        const std::vector<u8> table = fs::Rpc(0x81180, MakeRpcWords({0}));
+        return n <= 48 ? std::vector<u32>(table.begin(), table.begin() + n) : std::vector<u32>{};
+    };
+    const auto param = [](u32 voice, u32 reg) { return mixer::GetRawParam(voice / 24 | (voice % 24) << 1 | reg << 8); };
+
+    std::vector<u8> first = {0xC1, 0x00, 0x91, 60, 100};  // MIDI on channel 1: ignored by an SE-mode port
+    const std::vector<u8> a = se(0x10000006, 0xA0, 72, 1, 0x40, 0);
+    first.insert(first.end(), a.begin(), a.end());
+    flush(first);
+    const std::vector<u32> by_id = voices(6);
+    const std::vector<u8> status = fs::Rpc(0x81020, MakeRpcWords({0}));
+    Check(chstat(0) == 1 && chstat(1) == 0, "an FE note-on keys channel 0, the MIDI note nothing");
+    Check(by_id.size() == 1 && status[8 + by_id[0]] == 0xA4, "0x1170 + 0x81180 give its voice, keyed on port 4");
+    if (by_id.size() == 1) {
+        const u32 v = by_id[0];
+        Check(param(v, 2) == 0x2000, "its pitch is key 72 against base 60 at 48 kHz");
+        Check(param(v, 0) == param(v, 1) && param(v, 0) > 0x1000, "pan 0x40 centred, velocity 1 loud through curve 1");
+    }
+    flush(se(0x10000007, 0x90, 60, 0x7F, 0x7F, 0x1234));
+    const std::vector<u32> right = voices(7);
+    Check(right.size() == 1, "a 90 record keys a second voice");
+    if (right.size() == 1) {
+        Check(param(right[0], 2) == 0x1234, "a raw pitch is written as it is");
+        Check(param(right[0], 0) == 0 && param(right[0], 1) > 0, "pan 0x7F is hard right");
+    }
+    std::vector<u8> pack(0x40, 0);  // base 0, count 7: entry 6 is id 0x10000006
+    const u16 l = 0x1111, r = 0x2222, count = 7;
+    std::memcpy(pack.data() + 2 * 6, &l, 2);
+    std::memcpy(pack.data() + 0x1E + 2 * 6, &r, 2);
+    std::memcpy(pack.data() + 0x3E, &count, 2);
+    fs::Rpc(0x411C0, pack);
+    frame();
+    if (by_id.size() == 1)
+        Check(param(by_id[0], 0) == 0x1111 && param(by_id[0], 1) == 0x2222, "0x411C0's volumes land on id 6's voice");
+    flush(se(0x10000006, 0xA0, 72, 0, 0x40, 0));  // a fast release: gone within the frame
+    Check(voices(6).empty() && voices(7).size() == 1 && chstat(0) == 1, "an FE velocity 0 releases id 6's voice, not id 7's");
+    Check(ReplyWord(fs::Rpc(0x1170, MakeRpcWords({0, 5, 6}))) == 0xFFFFFFFFu, "0x1170 on a MIDI port answers -1");
+    fs::Rpc(0x20, MakeRpcWords({0}));
+    ps2host::iop::Free(hd);
+    ps2host::iop::Free(bd);
 }
 
 /* 14. The mission radio voices (vag.cpp): a clip read from the EE address in
@@ -1350,6 +1470,7 @@ int main(int argc, char** argv) {
     TestSpatialHrtfAndSurround();
     TestAc2aaSoundExtensions();
     TestAc3SoundExtensions();
+    TestSeModePort();
     TestEeVagStream();
 
     std::printf(g_failures ? "sound mixer tests: %d failed\n" : "sound mixer tests: all passed\n", g_failures);

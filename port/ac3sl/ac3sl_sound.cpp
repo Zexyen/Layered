@@ -72,10 +72,24 @@ std::vector<u8> Synth(u32 p, const std::vector<u8>& data) {
     }
     case 0x11D00: return Reply(se_buffer);  // hsynGetSeStreamBuffer
     case 0xFF00: return Reply(0);           // hsynSetDebugFlag
-    // shortcut: hsynSetCslMidiStream (no FSIOPSND counterpart) is acknowledged, not applied; port it if SE streams go missing.
-    case 0x11100: return Reply(0);
-    case 0x400700: case 0x411C00:  // the struct is the request itself, as FSIOPSND's
-        return sound::fs::Rpc(q >> 4, data);
+    case 0x11100: sound::syn::SetSeMode(w0, false); return Reply(0);  // SetCslMidiStream: the port back to MIDI
+    case 0x411C00:  // GeEeVolumePack: 16 of {left, right, program, SE id, HD}, scaled by the program's volume
+        for (u32 e = 0; e < 16 && e * 12 + 12 <= data.size(); ++e) {
+            sound::fs::Surround* s = sound::fs::NextSurround();
+            if (!s) break;
+            const u8* d = data.data() + e * 12;
+            const auto half = [&](u32 i) { return u16(d[i] | d[i + 1] << 8); };
+            const u32 hd = Arg(data, e * 3 + 2), prog = hd + sound::IopU32(hd + sound::hd::kProg);
+            const u32 offset = hd ? sound::hd::Offset(prog, u32(s16(half(4)))) : 0xFFFFFFFF;
+            if (offset == 0xFFFFFFFF) continue;  // the entry keeps what it last held, as the original's
+            const s32 pv = sound::IopU8(prog + offset + sound::hd::prog::kVolume);
+            const auto scale = [&](u16 v) {  // bit 14 set: phase inverted, scaled toward 0x7FFF
+                return u16(v & 0x4000 ? 0x7FFF - (0x7FFF - s16(v)) * pv / 127 : (v & 0x3FFF) * pv / 127);
+            };
+            *s = {0x10000000u + half(6), scale(half(0)), scale(half(2))};
+        }
+        return Reply(0);
+    case 0x400700: return sound::fs::Rpc(q >> 4, data);  // the struct is the request itself, as FSIOPSND's
     }
     std::vector<u8> reply = sound::fs::Rpc(q >> 4, Shifted(data));
     switch (q) {  // the procedures whose result the original doesn't store: word 0 stays 0

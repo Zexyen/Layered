@@ -225,12 +225,55 @@ the same holds at `PS2HOST_FRAME_RATE=120`. AC3's mission briefings (Defend
 the Arena, from a save) are acvag clips too; no AC3 run here calls FSIOPAPM
 (its `0x1234` bind, EE `0x2D2368`, has no direct caller).
 
+**SE ports** (the surround sound setting): with the game's sound option on
+its third mode (the EE's `0x001376D0` with 2, AC3; the save's setting), the
+EE sets stereo, then turns synth ports 4 and 6 into SE ports (AC3
+`0x1160`(port, MODSEIN context), SL `0x11600`; SL's `0x11100` turns a port
+back to MIDI). MODHSYN parses an SE port's stream with its SE parser
+instead of the MIDI one (the port's `portMode` byte 1): MIDI bytes there are
+skipped, so the MIDI-format records the EE still sends those ports (a few
+looped notes at the mission's start and their FD updates) are dropped, as
+the original's. A record is `FE`, a flag, a 32-bit id (`0x10000000 + n`), a status
+whose low nibble names the **bank slot**, then for `9x` (note on) and `Ax`
+(note on, off at velocity 0): program, key, velocity, the pan if the flag is
+set, and a 14-bit raw SPU pitch (0: from the key). The note plays that slot's
+program on channel 0 like a MIDI note (splits, samples, voice allocation,
+ADSR), its velocity through the sample set's velocity curve (low nibble:
+identity, `0x80 - v`, `v*v/127` and their mirrors; the EE keys every SE at
+velocity 1, which the SE banks' curve makes full volume). A note-off releases the
+held voices of that slot, program, key and id. `Bx`/`Cx` records (SE
+controls) are not sent by AC3 and are skipped.
+
+The SE's volume and pan come from the EE, every frame: AC3 `0x411C0`
+(`s16 left[15], right[15], base, count`: ids `base * 15 + i`), SL
+`0x411C00` (16 of `{left, right, program, id, HD}`, scaled by the program's
+volume / 127, phase-inverted values toward `0x7FFF`), and `0x11B0` for one
+id. They queue up to 127 entries; at the end of the tick FSIOPSND's
+`atick_SetSurroundVol` finds each id's voices on every port
+(`sceHSyn_SERetrieveVoiceNumberByID`, also RPC `0x1170`(port, n) with the
+voice numbers `core * 24 + voice` in `0x81180`'s table) and writes VOLL/VOLR
+directly; the synth's own volume writes only happen when its value changes,
+so the EE's stay. Before this the SE ports stayed MIDI ports: every mission
+SE sent as an FE record (weapons, hits, explosions, boost) was dropped,
+"no SFX in mission" for a player with that setting. From a save with it
+(AC3's Defend the Arena), the mission's level now follows the original
+modules' (`LAYERED_SOUND_VM=1`) within 0.3 dB in every 25-frame window
+(before: 3.3 dB under it, nothing over the music), each Square press fires
+port 4 program 45 every 25 frames, the frames and the radio clips are
+unchanged. At `PS2HOST_FRAME_RATE=144` the SE goes out once a game step: in a
+run with no input the SE records are the same ones in the same order as at
+60 fps; with input (firing, boosting) the gameplay diverges, so the records
+do too, but the per-step counts match (8081 vs 8080 SE flushes, 14135 vs
+14130 `0x411C0` volume packs) and nothing doubles. The first-mission scripts (stereo) are
+bit-identical in both games.
+
 Title BGM matches the disc's ADS decode (SNR ~20 dB) in both games, AC3 native
-matches the IOP VM path, and menu SE plays. Not done yet: SE-sequence ports
-(`0x1160` / `0x11600`), surround volume procedures, and an in-game check of
-ACIOPSS's ADS streams. `LAYERED_SOUND_LOG=1` logs
-every call (and the radio clips with their times). `layered_sound_tests`
-holds the core's tests (native against SPU2 parity, the radio voice stream).
+matches the IOP VM path, and menu SE plays. Not done yet: SE controls (`Bx`,
+`Cx` records), user velocity tables, and an in-game check of ACIOPSS's ADS
+streams. `LAYERED_SOUND_LOG=1` logs every call, every SE record
+(`[sound] SE port n at T us: bytes`) and the radio clips with their times.
+`layered_sound_tests` holds the core's tests (native against SPU2 parity, the
+radio voice stream, an SE port).
 
 ## High FPS
 

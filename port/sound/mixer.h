@@ -86,7 +86,7 @@ void DecodeAdpcmBlock(const u8* block, s16 out[28], s32& older, s32& old);
 
 /* Raw libsd register pass-throughs (FSIOPSND 0xD0/0x100 and SDRDRV 0x8010). */
 void SetRawParam(u32 entry, u32 value);
-u16  GetRawParam(u32 entry);  // VOLL / VOLR only (AC3's 0x1140 / 0x1150); 0 for the rest
+u16  GetRawParam(u32 entry);  // VOLL / VOLR (AC3's 0x1140 / 0x1150) and PITCH only; 0 for the rest
 void SetRawCoreAttr(u32 entry, u32 value);
 
 }  // namespace layered::sound::mixer
