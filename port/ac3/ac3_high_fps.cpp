@@ -14,7 +14,6 @@ void F_00140080(lifted::Context& c);
 void F_001549D0(lifted::Context& c);
 void F_001158B8(lifted::Context& c);
 void F_00158CE8(lifted::Context& c);
-void F_00158D58(lifted::Context& c);
 void F_001BF358(lifted::Context& c);
 void F_0025D6A8(lifted::Context& c);
 void F_00261230(lifted::Context& c);
@@ -106,7 +105,12 @@ void StepGate(lifted::Context& c) {
 }
 
 void AfterSteps(lifted::Context& c) {
-    if (Ra(c) == 0x00271DDCu) hf::AfterSteps(Read32(kSteps) + (c.r[30] != 0));
+    // It runs the tasks' updates (fades step here); their draws (0x00158D58)
+    // run on every picture, as in the game's own fp = 0 path.
+    if (Ra(c) == 0x00271DDCu) {
+        hf::AfterSteps(Read32(kSteps) + (c.r[30] != 0));
+        if (hf::Skipping()) return;
+    }
     F_00158CE8(c);
 }
 
@@ -128,7 +132,6 @@ void Kick(lifted::Context& c) {
 STEP_ONLY(00137058, 0x00271E00u)   // sound (SIF RPCs)
 STEP_ONLY(0013A998, 0x00271E08u)   // sound / BGM
 STEP_ONLY(001549D0, 0x00271DF8u)   // eases a quarter of the way a call
-STEP_ONLY(00158D58, 0x0027206Cu)   // the tasks' updates (fades)
 #undef STEP_ONLY
 
 void AcDraws(lifted::Context& c) {
@@ -157,13 +160,12 @@ void RegisterAc3HighFps() {
     ps2host::Override(0x00264380u, Kick, "AC3 high fps: place camera and bones around the list kick");
     ps2host::Override(0x0026F980u, FrameStart, "AC3 high fps: frame start, pad poll once a step");
     ps2host::Override(0x00128FB8u, StepGate, "AC3 high fps: step gate (fp)");
-    ps2host::Override(0x00158CE8u, AfterSteps, "AC3 high fps: steps counted");
+    ps2host::Override(0x00158CE8u, AfterSteps, "AC3 high fps: steps counted, task updates once a step");
     ps2host::Override(0x00267D98u, Draw, "AC3 high fps: picture");
     ps2host::Override(0x0025D6A8u, SlotCopy, "AC3 high fps: camera between steps");
     ps2host::Override(0x00137058u, Step_00137058, "AC3 high fps: sound once a step");
     ps2host::Override(0x0013A998u, Step_0013A998, "AC3 high fps: BGM once a step");
     ps2host::Override(0x001549D0u, Step_001549D0, "AC3 high fps: easing once a step");
-    ps2host::Override(0x00158D58u, Step_00158D58, "AC3 high fps: task updates once a step");
     ps2host::Override(0x001158B8u, AcDraws, "AC3 high fps: the ACs' draw state kept between steps");
     ps2host::Override(0x001BF358u, HudTimer1, "AC3 high fps: HUD timer kept between steps");
     ps2host::Override(0x00140080u, HudTimer2, "AC3 high fps: HUD timer kept between steps");

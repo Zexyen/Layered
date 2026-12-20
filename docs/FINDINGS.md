@@ -173,12 +173,15 @@ a step ever sees a placed value. The draw's own copies of the camera
 | View slot copy-out (a0 view, a1 dst, a2 kind, a3 half) | `0x0025D6A8` | `0x00198320` |
 | View slots (stride `0x1A0`, VP/View/InvRot `+0x20/+0xA0/+0x120` + half `* 0x40`) | `*(gp-0x42F0)` | `*(gp-0x4F98)` |
 | Matrices the kick reads | bones +0x00 (copied from +0x40), object lists `gp-0x5768/-0x5764/-0x5760`, ACs `0x005C0F00`, parts `0x005C1500`, misc `0x005C82A0` | matrix pool 2 (`*(gp-0x4D34)` entry 2, `0x018F9F00`) |
-| Once a step (skipped between steps) | sound `0x00137058`, `0x0013A998`; easing `0x001549D0`; task updates `0x00158D58` | checks `0x00173FA0`; easing `0x0017EF48`; sound `0x002DD670`, `0x002DD318`; task updates `0x002EB0D0` |
+| Once a step (skipped between steps) | sound `0x00137058`, `0x0013A998`; easing `0x001549D0`; task updates `0x00158CE8` (`0x00271DDC`) | checks `0x00173FA0`; easing `0x0017EF48`; sound `0x002DD670`, `0x002DD318`; task updates `0x002EB060` (`0x001A6DF0`) |
+| Task list (count at -0x10, stride 0x20, +0x0C update, +0x08 draw: fades are drawn every picture) | `0x006FE610`, draws `0x00158D58` | `0x01E10540`, draws `0x002EB0D0` |
 | Drawn each picture, state kept | the ACs' draws `0x001158B8` (`0x01E52500`-`0x01E58C00`), `0x001BF358` (`0x005F242C`), `0x00140080` (`0x004B82F0`) | - |
 | Not single player (60) | game `0x005B5690`: `+0x08` >= 2, `+0x13`, `+0x1F`; views `gp-0x422C` != 1 | `GS` `0x004D1A00`: `+0x1B` 4/5, `+0x12`, `+0x20`, `+0x50`; views `gp-0x5084` != 1 |
 
 Known limits: Silent Line's pool 2 is bump-allocated each step, so a step
-that changes its size (a shot, a kill) is shown unblended; effects and
+that changes its size (a shot, a kill) is shown unblended (the larger
+`frame_motion.py steps` every ~10 steps in its mission are not that: 60 has
+them too, the game's own); effects and
 projectiles outside the bones / pool step at 60; sceGsSyncV's poll is not an
 idle loop (`AddIdleLoop` moved virtual time's blanks and changed the 60 runs).
 The VP half is a projection: its w column has to be blended with the rest

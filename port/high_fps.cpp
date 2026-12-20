@@ -127,8 +127,7 @@ void PlaceCamera(float t) {
             const float* a = Floats(slot + kind + (0x40u - half));
             const float* b = Floats(slot + kind + half);
             if (!a || !b) continue;
-            Between(a, b, t, INFINITY, between.data());
-            Put(slot + kind + half, between.data());
+            if (Between(a, b, t, INFINITY, between.data())) Put(slot + kind + half, between.data());
         }
     }
 }
@@ -238,9 +237,7 @@ void SlotCopy(lifted::Context& c, ps2host::GuestFunction copy) {
     const float* a = Floats(slot + base + (0x40u - half));
     const float* b = Floats(slot + base + half);
     Matrix between;
-    if (!a || !b) return;
-    Between(a, b, g_t, INFINITY, between.data());
-    Put(dst, between.data());
+    if (a && b && Between(a, b, g_t, INFINITY, between.data())) Put(dst, between.data());
 }
 
 void StepOnly(lifted::Context& c, ps2host::GuestFunction fn) {

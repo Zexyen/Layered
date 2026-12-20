@@ -17,7 +17,7 @@ void F_001A64D8(lifted::Context& c);
 void F_001A6FE0(lifted::Context& c);
 void F_002DD318(lifted::Context& c);
 void F_002DD670(lifted::Context& c);
-void F_002EB0D0(lifted::Context& c);
+void F_002EB060(lifted::Context& c);
 void F_0030F960(lifted::Context& c);
 }  // namespace layered_ac3sl
 
@@ -113,7 +113,7 @@ STEP_ONLY(00173FA0, 0x001A6B80u)   // destroyed / mission-over checks
 STEP_ONLY(0017EF48, 0x001A6E0Cu)   // eases a quarter of the way a call
 STEP_ONLY(002DD670, 0x001A6E14u)   // sound
 STEP_ONLY(002DD318, 0x001A6E1Cu)   // BGM volume
-STEP_ONLY(002EB0D0, 0x001A7D8Cu)   // the tasks' updates (fades)
+STEP_ONLY(002EB060, 0x001A6DF0u)   // the tasks' updates (fades; their draws, 0x002EB0D0, run every picture)
 #undef STEP_ONLY
 
 void SlotCopy(lifted::Context& c) { hf::SlotCopy(c, F_00198320); }
@@ -135,7 +135,7 @@ void RegisterAc3SlHighFps() {
     ps2host::Override(0x0017EF48u, Step_0017EF48, "SL high fps: easing once a step");
     ps2host::Override(0x002DD670u, Step_002DD670, "SL high fps: sound once a step");
     ps2host::Override(0x002DD318u, Step_002DD318, "SL high fps: BGM once a step");
-    ps2host::Override(0x002EB0D0u, Step_002EB0D0, "SL high fps: task updates once a step");
+    ps2host::Override(0x002EB060u, Step_002EB060, "SL high fps: task updates once a step");
 }
 
 }  // namespace layered
