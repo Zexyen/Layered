@@ -1289,6 +1289,7 @@ void TestEeVagStream() {
 
     vag::Init(kRecord);
     Check(vag::Status() == 0 && !vag::Start() && !vag::Close(), "idle after Init: no Start, no Close");
+    Check(!vag::Setup(0xFFFFFFF0u, 24000) && vag::Status() == 0, "Setup rejects a size past RDRAM");
     Check(vag::Setup(u32(clip.size()), 24000) && vag::Status() == 3, "Setup: ready (3), the EE's cue to Start");
     Check(!vag::Setup(u32(clip.size()), 24000), "Setup while set up fails");
     vag::Volume(0x3FFF, 0x2000);

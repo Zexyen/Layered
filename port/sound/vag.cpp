@@ -60,10 +60,11 @@ void Init(u32 ee_record) {
 }
 
 bool Setup(u32 size, u32 rate) {
-    if (clip.status != kIdle) return false;
+    // The size is the EE's word: bound it to RDRAM so Translate's u32 range check can't wrap.
+    if (clip.status != kIdle || size < 0x20 || size > 0x02000000) return false;
     const u32 source = ps2host::GuestMemory().Read(clip.ee_record + 8, 4);
     const u8* data = ps2host::GuestMemory().Translate(source & 0x01FFFFFF, size);
-    if (!data || size < 0x20) return false;
+    if (!data) return false;
     clip.pcm.resize(size / 16 * 28);
     s32 older = 0, old = 0;
     for (u32 b = 0; b < size / 16; ++b) mixer::DecodeAdpcmBlock(data + b * 16, &clip.pcm[b * 28], older, old);
