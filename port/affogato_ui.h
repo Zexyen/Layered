@@ -547,6 +547,16 @@ struct KeyHint {
 };
 std::vector<RectF> DrawKeyHints(Canvas& cv, const RectF& foot, const std::vector<KeyHint>& hints, float s);
 void DrawKeycapPill(Canvas& cv, const RectF& r, const char* label, float s);
+
+/* Dynamic platform-aware UI hints (PlayStation / Xbox / Switch / Keyboard). */
+enum class PromptAction : u8 { kSelect, kBack, kDefault, kBrowse };
+struct PromptHint {
+    PromptAction action;
+    const char* label;
+};
+void DrawShoulderGlyph(Canvas& cv, const RectF& r, u8 prompt_style, bool right, float s);
+std::vector<RectF> DrawPromptHints(Canvas& cv, const RectF& foot, const std::vector<PromptHint>& hints,
+                                   u8 prompt_style, float s);
 /* BGRA pixels as a top-down 32-bit BMP (the headless dumps). */
 bool WriteBmp(const std::string& path, const std::vector<u32>& pixels, u32 w, u32 h);
 

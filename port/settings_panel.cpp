@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "affogato_ui.h"
+#include "prompts.h"
 
 #include "ps2host/bindings.h"
 #include "ps2host/platform.h"
@@ -135,7 +136,11 @@ void DrawSideHeaderStrip(Canvas& cv, const std::string& title, float s, float sy
     }
 }
 
-const std::vector<KeyHint> kFootHints = {{"DEL", "DEFAULT"}, {"ENTER", "SELECT"}, {"ESC", "BACK"}};
+const std::vector<PromptHint> kFootHints = {
+    {PromptAction::kDefault, "DEFAULT"},
+    {PromptAction::kSelect, "SELECT"},
+    {PromptAction::kBack, "BACK"},
+};
 
 }  // namespace
 
@@ -218,6 +223,9 @@ void ApplySetting(const CatalogRow& r, const std::string& v) {
     } else if (k == "frame_rate") {
         ps2host::SetSetting(k, v);
         ps2host::SetWindowKeepRefresh(v == "144" || v == "display" || v == "unlocked");
+    } else if (k == "button_prompts") {
+        ps2host::SetSetting(k, v);
+        layered::NotifyPromptSettingChanged();
     } else {
         ps2host::SetSetting(k, v);      // (resolution, frame pacing, the FPS counter...: the host reads them live)
     }
@@ -236,10 +244,12 @@ void ResetSetting(const CatalogRow& r) {
             live.physical[input] = 0;
             b::Save(b::Device::kKeyboard, "game", live);
         }
+        layered::NotifyMenuKeysChanged(b::GameKeys());
         return;
     }
     ApplySetting(r, r.def_val);
     ps2host::RemoveSetting(r.key);
+    if (std::strcmp(r.key, "button_prompts") == 0) layered::NotifyPromptSettingChanged();
 }
 
 // ------------------------------------------------------------------ Navigation inputs
@@ -258,8 +268,12 @@ std::array<bool, kNavInputs> ReadNavInputs() {
     held[kDefault]   = key(VK_DELETE) || key(VK_BACK);
     held[kTabBefore] = key(VK_PRIOR) || key('Q');
     held[kTabAfter]  = key(VK_NEXT) || key('E');
+    bool any_kb = false;
+    for (int i = 0; i < kNavInputs; ++i) any_kb = any_kb || held[i];
+    if (any_kb) layered::NotifyKeyboardMouseActivity();
     ps2host::HostPadState pad;
     if (focused && ps2host::HostPad(&pad)) {
+        layered::NotifyControllerActivity(pad);
         // DualShock 2 order: 1 L3, 2 R3, 4 up, 5 right, 6 down, 7 left, 10 L1, 11 R1, 12 triangle, 13 circle, 14 cross.
         auto btn = [&](int bit) { return ((pad.buttons >> bit) & 1u) != 0; };
         held[kToggle]    = held[kToggle] || (btn(1) && btn(2));
@@ -418,7 +432,8 @@ void RenderSettingsOnCanvas(Canvas& cv, SettingsScreenState& st, SettingsLayout*
     cv.DrawChamferPanel(l.main_panel.x, l.main_panel.y, l.main_panel.w, l.main_panel.h, S(12.0f), kPanelBg, kLine, true,
                         s);
 
-    DrawKeycapPill(cv, l.l1_btn, "Q", s * 0.85f);
+    const u8 prompt_style = u8(layered::CurrentPromptStyle());
+    DrawShoulderGlyph(cv, l.l1_btn, prompt_style, false, s * 0.85f);
     const int tab_px = std::max(8, int(std::round(S(10.5f))));
     for (int i = 0; i < int(tabs.size()); ++i) {
         const RectF& tr = l.tab_rects[std::size_t(i)];
@@ -428,7 +443,7 @@ void RenderSettingsOnCanvas(Canvas& cv, SettingsScreenState& st, SettingsLayout*
         DrawTextCentered(cv, kOrbitron700, tab_px, S(0.6f), tabs[std::size_t(i)].tab->title, tr.x + S(3), tr.y,
                          tr.w - S(6), tr.h, active ? kDarkText : kMute);
     }
-    DrawKeycapPill(cv, l.r1_btn, "E", s * 0.85f);
+    DrawShoulderGlyph(cv, l.r1_btn, prompt_style, true, s * 0.85f);
 
     const int row_px = std::max(10, int(std::round(S(16.0f))));
     const int val_px = std::max(8, int(std::round(S(11.5f))));
@@ -558,7 +573,7 @@ void RenderSettingsOnCanvas(Canvas& cv, SettingsScreenState& st, SettingsLayout*
     }
     DrawTextWrapped(cv, kRajdhani600, note_px, note_lh, note, px0, body_y, pw_inner, body_h, note_col);
 
-    const std::vector<RectF> hints = DrawKeyHints(cv, l.foot, kFootHints, s * 0.88f);
+    const std::vector<RectF> hints = DrawPromptHints(cv, l.foot, kFootHints, prompt_style, s * 0.88f);
     l.hint_default = hints[0];
     l.hint_back = hints[2];
     const float left_max_w = std::max(0.0f, hints.front().x - l.foot.x - S(12));
@@ -651,6 +666,7 @@ void AwaitSettingsKeyBinding(SettingsScreenState& st, const ActiveTab& cur, bool
         if (!ps2host::HostKeyDown(vk)) continue;
         if (const int input = BindInput(row); input >= 0) {
             ps2host::bindings::SetGameKey(input, vk);       // (a key another input had: swapped, saved)
+            layered::NotifyMenuKeysChanged(ps2host::bindings::GameKeys());
             const char* name = ps2host::bindings::KeyName(vk);
             FlashState(st, std::string(row.label) + " bound to " + (name ? name : "KEY") + ".");
             std::fprintf(stderr, "[settings] %s = %s\n", row.key, name ? name : "?");
@@ -672,6 +688,7 @@ bool HandleSettingsInput(SettingsScreenState& st, const SettingsLayout& l, const
     const int row_count = int(cur.rows.size());
     st.sel = std::clamp(st.sel, 0, row_count);
 
+    if (has_mouse && (m_pressed != 0 || m_moved || m_wheel != 0.0f)) layered::NotifyKeyboardMouseActivity();
     if (st.binding >= 0) {      // (the keys are the binding's until it is made, Esc too)
         AwaitSettingsKeyBinding(st, cur, edge[kBack] || (has_mouse && (m_pressed & 4u)));
         return false;

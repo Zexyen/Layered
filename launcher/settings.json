@@ -312,6 +312,33 @@
    ]
   },
   {
+   "id": "controls",
+   "title": "CONTROLS",
+   "rows": [
+    {
+     "key": "button_prompts",
+     "label": "Button prompts",
+     "kind": "choice",
+     "values": [
+      "auto",
+      "playstation",
+      "xbox",
+      "switch",
+      "keyboard"
+     ],
+     "labels": [
+      "Auto",
+      "PlayStation",
+      "Xbox",
+      "Nintendo Switch",
+      "Keyboard"
+     ],
+     "default": "auto",
+     "help": "Which button icons appear in menus and Key Assign. Auto switches live between Keyboard (reflecting your current keybindings), PlayStation, Xbox, and Nintendo Switch as you use them."
+    }
+   ]
+  },
+  {
    "id": "keyboard",
    "title": "KEYBOARD",
    "rows": [
