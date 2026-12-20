@@ -5,7 +5,8 @@
  * a software BGRA canvas with anti-aliased chamfered panels, the embedded OFL
  * Orbitron/Rajdhani TrueType fonts (port/fonts), the animated hexagonal tunnel
  * backdrop, and the shared chrome (header strip, status band, keycap hints), in
- * Layered's green (#39f08f) and gold palette.
+ * Layered's green (#39f08f) and gold palette. Also the in-game settings panel's
+ * catalog and screen (settings_panel.cpp).
  */
 
 #ifndef LAYERED_AFFOGATO_UI_H
@@ -545,6 +546,104 @@ struct KeyHint {
     const char* label;
 };
 std::vector<RectF> DrawKeyHints(Canvas& cv, const RectF& foot, const std::vector<KeyHint>& hints, float s);
+void DrawKeycapPill(Canvas& cv, const RectF& r, const char* label, float s);
+/* BGRA pixels as a top-down 32-bit BMP (the headless dumps). */
+bool WriteBmp(const std::string& path, const std::vector<u32>& pixels, u32 w, u32 h);
+
+// ------------------------------------------------------------------ Settings catalog & model (settings_panel.cpp)
+
+/* launcher/settings.json's rows (settings_catalog.inc, gen_launcher_assets.py). */
+enum class SettingKind : u8 { kChoice, kSlider, kKey, kPath };
+enum PlatformMask : u8 { kPlatAll = 0xFF, kPlatLinux = 1 << 0, kPlatWindows = 1 << 1 };
+
+struct CatalogRow {
+    const char* key;
+    const char* label;
+    SettingKind kind;
+    const char* const* values;
+    const char* const* labels;
+    int value_count;
+    int min_val, max_val, step_val;
+    const char* unit;
+    const char* def_val;
+    const char* help;
+    const char* screen;
+    u8 platforms;
+};
+
+struct CatalogTab {
+    const char* id;
+    const char* title;
+    const CatalogRow* rows;
+    int row_count;
+};
+
+/* A tab with the rows that make sense in game now (a texture pack's only when loaded...). */
+struct ActiveTab {
+    const CatalogTab* tab = nullptr;
+    std::vector<const CatalogRow*> rows;
+};
+
+std::vector<ActiveTab> BuildSettingsTabs();
+std::string CurrentSettingValue(const CatalogRow& r);
+std::string DisplaySettingLabel(const CatalogRow& r, const std::string& val);
+/* Applied live (as the engine's pc_menu.cpp does) and saved to pc_settings.ini. */
+void ApplySetting(const CatalogRow& r, const std::string& value);
+void ResetSetting(const CatalogRow& r);
+
+// ------------------------------------------------------------------ Settings screen (settings_panel.cpp)
+
+/* The left-docked side panel's layout in its own pixels (designed at 540x720). */
+struct SettingsLayout {
+    int w = 540, h = 720;
+    float s = 1.0f;
+    RectF main_panel;
+    RectF info_panel;
+    RectF foot;
+    RectF l1_btn;
+    RectF r1_btn;
+    std::vector<RectF> tab_rects;
+    RectF rows_area;
+    float row_h = 41.0f;
+    int visible = 9;
+    float val_x = 0.0f;
+    float val_w = 232.0f;
+    float arrow_w = 24.0f;
+    float slider_x0 = 0.0f;
+    float slider_x1 = 0.0f;
+    RectF reset_btn;
+    RectF hint_default;     // (the drawn hints', for the mouse)
+    RectF hint_back;
+};
+
+struct SettingsScreenState {
+    int tab = 0;
+    int sel = 0;            // a row, or the row count: RESET TAB
+    int scroll = 0;
+    int binding = -1;       // the row a key is awaited for
+    bool binding_armed = false;
+    u64 binding_until = 0;
+    u64 tick = 0;
+    bool sliding = false;
+    int sliding_row = -1;
+    std::string flash;
+    bool flash_bad = false;
+    u64 flash_until = 0;
+};
+
+enum NavInput : int { kToggle, kUp, kDown, kLeft, kRight, kAccept, kBack, kDefault, kTabBefore, kTabAfter, kNavInputs };
+
+std::array<bool, kNavInputs> ReadNavInputs();
+SettingsLayout ComputeSettingsLayout(int stage_w, int stage_h, const std::vector<ActiveTab>& tabs);
+/* Cached side-panel backdrop: the space gradient, scanlines and a glowing right edge. */
+const std::vector<u32>& GetSidePanelBackdrop(int w, int h);
+/* The screen drawn onto the backdrop's canvas; `out_layout` gets the layout drawn. */
+void RenderSettingsOnCanvas(Canvas& cv, SettingsScreenState& st, SettingsLayout* out_layout = nullptr);
+/* Keys, pad and mouse (`mx, my` in the panel's pixels, `l` the layout last drawn).
+   Returns true when the player asked to close it. */
+bool HandleSettingsInput(SettingsScreenState& st, const SettingsLayout& l, const std::array<bool, kNavInputs>& edge,
+                         const std::array<bool, kNavInputs>& repeated, bool has_mouse, float mx, float my, u32 m_held,
+                         u32 m_pressed, float m_wheel, bool m_moved);
 
 }  // namespace layered::ui
 

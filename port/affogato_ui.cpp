@@ -286,6 +286,8 @@ struct BackdropCache {
     std::vector<u32> pixels;
 };
 
+}  // namespace
+
 void DrawKeycapPill(Canvas& cv, const RectF& r, const char* label, float s) {
     const float rad = std::min(r.h * 0.28f, 4.0f * s);
     const float lip = std::max(1.2f, 1.8f * s);
@@ -306,8 +308,6 @@ void DrawKeycapPill(Canvas& cv, const RectF& r, const char* label, float s) {
     DrawTextCentered(cv, kOrbitron700, std::max(8, int(std::round(10.0f * s))), 0.5f * s, label, r.x + 2.0f * s, r.y,
                      r.w - 4.0f * s, face_h, kText);
 }
-
-}  // namespace
 
 // ------------------------------------------------------------------ Public Font API
 
@@ -547,6 +547,26 @@ std::vector<RectF> DrawKeyHints(Canvas& cv, const RectF& foot, const std::vector
         right = x - 22.0f * s;
     }
     return rects;
+}
+
+bool WriteBmp(const std::string& path, const std::vector<u32>& pixels, u32 w, u32 h) {
+    std::FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return false;
+    const u32 bytes = w * h * 4u;
+    unsigned char head[54] = {'B', 'M'};
+    auto put32 = [&](int at, u32 v) {
+        for (int i = 0; i < 4; ++i) head[at + i] = u8(v >> (8 * i));
+    };
+    put32(2, 54 + bytes);
+    put32(10, 54);
+    put32(14, 40);
+    put32(18, w);
+    put32(22, u32(-s32(h)));        // (top-down)
+    head[26] = 1;
+    head[28] = 32;
+    put32(34, bytes);
+    const bool ok = std::fwrite(head, 1, 54, f) == 54 && std::fwrite(pixels.data(), 4, pixels.size(), f) == pixels.size();
+    return std::fclose(f) == 0 && ok;
 }
 
 }  // namespace layered::ui

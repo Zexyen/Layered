@@ -122,6 +122,27 @@
      "help": "Shows the pictures at an even pace, so motion stays smooth."
     },
     {
+     "key": "frame_rate",
+     "label": "Frame rate",
+     "kind": "choice",
+     "values": [
+      "60",
+      "120",
+      "144",
+      "display",
+      "unlocked"
+     ],
+     "labels": [
+      "60 (the game's)",
+      "120",
+      "144",
+      "The screen's",
+      "Unlocked"
+     ],
+     "default": "60",
+     "help": "Pictures a second in missions, between the game's 60 steps; menus, the garage and movies stay at 60."
+    },
+    {
      "key": "hdr",
      "label": "HDR output",
      "kind": "choice",

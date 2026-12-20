@@ -171,7 +171,7 @@ class Validation(unittest.TestCase):
                     self.assertTrue(row["key"].startswith("bind.keyboard.game."), row["key"])
                     self.assertTrue(row["default"] == "NONE" or row["default"] in self.catalog["key_names"].values())
         rows = affogato.catalog_rows(self.catalog)
-        for dropped in ("frame_rate", "hud_layout", "menu_layout", "hd_fonts", "audio_mode", "controller_layout",
+        for dropped in ("native_renderer", "hud_layout", "menu_layout", "hd_fonts", "audio_mode", "controller_layout",
                         "mouse_look", "button_prompts", "update_check", "ac2_save_dir", "bind.keyboard.play.up",
                         "renderer", "vu_fast"):
             self.assertNotIn(dropped, rows)
