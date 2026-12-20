@@ -17,6 +17,7 @@ extern const std::size_t kGuestFunctionCount;
 namespace layered {
 
 void RegisterAc3SlSound();  // ac3sl_sound.cpp
+void RegisterAc3SlWidescreen();  // ac3sl_widescreen.cpp
 
 namespace {
 
@@ -31,10 +32,10 @@ void RegisterAc3SlOverrides() {
 
     RegisterAc3SlSound();
     RegisterAc3SlFmv();
+    RegisterAc3SlWidescreen();
 
     // TODO(layered/ac3sl): Map SLUS_206.44 addresses for:
     //  - controls (twin-stick / mouse look / Key Assign prompts)
-    //  - widescreen (Hor+ / Vert+ projection & HUD/menu layout)
     //  - high_fps (60Hz sim + interpolated rendering)
 }
 

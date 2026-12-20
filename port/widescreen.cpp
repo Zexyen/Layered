@@ -1,0 +1,327 @@
+#include "widescreen.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "ps2host/memory.h"
+#include "ps2host/run.h"
+#include "ps2host/settings.h"
+
+namespace layered {
+namespace widescreen {
+namespace {
+
+using ps2host::hud::Anchor;
+
+// Both games draw their 2D in a 640x224 field with XYOFFSET (1728, 1936):
+// screen (320, 112) is GS (2048, 2048). Other offsets are offscreen targets.
+constexpr int kOfx = 1728 << 4, kOfy = 1936 << 4;
+constexpr int kCentreX = 2048 << 4, kCentreY = 2048 << 4, kHalfX = 320 << 4, kHalfY = 112 << 4;
+
+float Bits(u32 bits) {
+    float f;
+    std::memcpy(&f, &bits, 4);
+    return f;
+}
+
+u32 Bits(float f) {
+    u32 bits;
+    std::memcpy(&bits, &f, 4);
+    return bits;
+}
+
+/* What the 4:3 picture is brought in by: sx below 1 for a wider picture
+   (Hor+), sy below 1 for a narrower one (Vert+). */
+struct Scale {
+    float sx = 1.0f, sy = 1.0f;
+    bool active() const { return sx < 1.0f || sy < 1.0f; }
+};
+
+Scale Current() {
+    Scale s{ps2host::hud::Squeeze(), std::min(1.0f, ps2host::hud::Wider())};
+    if (s.sx > 0.999f) s.sx = 1.0f;     // auto: a window a pixel off 4:3
+    if (s.sy > 0.999f) s.sy = 1.0f;
+    return s;
+}
+
+struct Scope {
+    Draw draw = Draw::kNone;
+    u32 context = 0, object = 0;
+    u32 anchor = 0;     // kMarker: guest address of the marker's GS x, y (s32 each), 0 for none
+};
+Scope g_scope;
+
+struct Vertex {
+    u32* word_x;
+    u32* word_y;
+    bool y_high;    // A+D / REGLIST XYZ: x and y in one word
+    int x, y;
+};
+
+void SetX(const Vertex& v, int x) { *v.word_x = (*v.word_x & 0xFFFF0000u) | u32(std::clamp(x, 0, 0xFFFF)); }
+void SetY(const Vertex& v, int y) {
+    const u32 c = u32(std::clamp(y, 0, 0xFFFF));
+    *v.word_y = v.y_high ? (*v.word_y & 0x0000FFFFu) | (c << 16) : (*v.word_y & 0xFFFF0000u) | c;
+}
+
+int About(int x, int centre, float k) { return int(std::lround(centre + (x - centre) * k)); }
+
+/* One primitive group (same PRIM and texture) placed. */
+void Place(const std::vector<Vertex>& verts, const Scale& s, const Scope& scope, u32 prim) {
+    if (verts.empty()) return;
+    int x0 = verts[0].x, x1 = x0, y0 = verts[0].y, y1 = y0;
+    for (const auto& v : verts) {
+        x0 = std::min(x0, v.x), x1 = std::max(x1, v.x);
+        y0 = std::min(y0, v.y), y1 = std::max(y1, v.y);
+    }
+    const float px0 = (x0 - kOfx) / 16.0f, px1 = (x1 - kOfx) / 16.0f;
+    const float py0 = (y0 - kOfy) / 16.0f, py1 = (y1 - kOfy) / 16.0f;
+
+    // Fills across the whole width (fades, flashes, clears) and backdrops
+    // (Silent Line's title layers: strips, some running past both edges)
+    // cover the wider picture; a full-screen sprite of 4:3 art (the splash
+    // pictures) keeps its shape.
+    const bool art = (prim & 0x10u) != 0 && (prim & 7u) == 6u;
+    if (px0 <= 2.0f && px1 >= 638.0f && (!art || px0 < -2.0f || px1 > 642.0f)) return;
+
+    if (scope.draw == Draw::kMarker) {
+        if ((prim & 7u) != 6u) return;      // lines and polygons are projected from the 3D already
+        // A marker with a known anchor shrinks about it as a whole (its pieces
+        // and label keep their 4:3 layout); otherwise each sprite about its centre.
+        // shortcut: only Silent Line's lock markers have an anchor, give AC3's one if they look spread.
+        int ax = 0, ay = 0;
+        if (scope.anchor) {
+            ps2host::Memory& mem = ps2host::GuestMemory();
+            ax = int(mem.Read(scope.anchor, 4)), ay = int(mem.Read(scope.anchor + 4, 4));
+        }
+        for (std::size_t i = 0; i + 1 < verts.size(); i += 2) {
+            const int cx = scope.anchor ? ax : (verts[i].x + verts[i + 1].x) / 2;
+            const int cy = scope.anchor ? ay : (verts[i].y + verts[i + 1].y) / 2;
+            for (std::size_t j = i; j < i + 2; ++j) {
+                SetX(verts[j], About(verts[j].x, cx, s.sx));
+                SetY(verts[j], About(verts[j].y, cy, s.sy));
+            }
+        }
+        return;
+    }
+
+    Anchor anchor = Anchor::kCentre;
+    if (scope.draw == Draw::kHud) {
+        ps2host::hud::ElementId id;
+        id.context = scope.context;
+        id.object = scope.object;
+        ps2host::hud::CellOf(0.5f * (px0 + px1), 0.5f * (py0 + py1), id.cell);
+        ps2host::hud::Seen(id);
+        anchor = ps2host::hud::AnchorOf(id);
+        if (ps2host::hud::Hidden(id)) {
+            for (const auto& v : verts) SetX(v, x0);
+            return;
+        }
+        if (anchor == Anchor::kStretch) return;
+    }
+    for (const auto& v : verts) {
+        if (s.sx < 1.0f) SetX(v, ps2host::hud::PlaceGs(v.x, kCentreX, kHalfX, s.sx, anchor));
+        if (s.sy < 1.0f) SetY(v, About(v.y, kCentreY, s.sy));
+    }
+}
+
+/* SCISSOR_1/2 of a clipped panel, brought in about the middle like the 2D. */
+u64 PlaceScissor(u64 v, const Scale& s) {
+    int x0 = int(v & 0x7FF), x1 = int((v >> 16) & 0x7FF), y0 = int((v >> 32) & 0x7FF), y1 = int((v >> 48) & 0x7FF);
+    if (s.sx < 1.0f && !(x0 <= 1 && x1 >= 639)) {
+        x0 = std::clamp(int(std::floor(320.0f + (x0 - 320.0f) * s.sx)), 0, 2047);
+        x1 = std::clamp(int(std::ceil(320.0f + (x1 + 1 - 320.0f) * s.sx)) - 1, x0, 2047);
+    }
+    if (s.sy < 1.0f && !(y0 <= 1 && y1 >= 223)) {
+        y0 = std::clamp(int(std::floor(112.0f + (y0 - 112.0f) * s.sy)), 0, 2047);
+        y1 = std::clamp(int(std::ceil(112.0f + (y1 + 1 - 112.0f) * s.sy)) - 1, y0, 2047);
+    }
+    return u64(x0) | u64(x1) << 16 | u64(y0) << 32 | u64(y1) << 48;
+}
+
+/* Walks a GIF packet (tags, PACKED, REGLIST, IMAGE) placing its vertices. */
+void Rewrite(u32* words, u32 qwords, const Scale& s, const Scope& scope) {
+    static thread_local std::vector<Vertex> group;
+    group.clear();
+    int ofx = kOfx, ofy = kOfy;
+    u32 prim = 0;
+    auto flush = [&] {
+        if (ofx == kOfx && ofy == kOfy) Place(group, s, scope, prim);
+        group.clear();
+    };
+    auto is_xyz = [](u32 reg) { return reg == 0x4u || reg == 0x5u || reg == 0xCu || reg == 0xDu; };
+
+    u32 qi = 0;
+    while (qi < qwords) {
+        const u32* tag = words + qi * 4;
+        const u64 lo = u64(tag[0]) | u64(tag[1]) << 32;
+        const u64 regs = u64(tag[2]) | u64(tag[3]) << 32;
+        ++qi;
+        const u32 nloop = u32(lo & 0x7FFF), flg = u32(lo >> 58 & 3);
+        u32 nreg = u32(lo >> 60 & 0xF);
+        if (!nreg) nreg = 16;
+        if (lo >> 46 & 1) {
+            flush();
+            prim = u32(lo >> 47 & 0x7FF);
+        }
+        if (flg >= 2) {     // IMAGE: pixels
+            flush();
+            qi += nloop;
+            continue;
+        }
+        if (flg == 0) {     // PACKED
+            if (qi + nloop * nreg > qwords) break;
+            for (u32 l = 0; l < nloop; ++l) {
+                for (u32 r = 0; r < nreg; ++r, ++qi) {
+                    u32* q = words + qi * 4;
+                    const u32 reg = u32(regs >> (4 * r) & 0xF);
+                    if (is_xyz(reg)) {
+                        group.push_back({&q[0], &q[1], false, int(q[0] & 0xFFFF), int(q[1] & 0xFFFF)});
+                    } else if (reg == 0xEu) {     // A+D
+                        const u32 addr = q[2] & 0xFF;
+                        const u64 val = u64(q[0]) | u64(q[1]) << 32;
+                        if (is_xyz(addr)) {
+                            group.push_back({&q[0], &q[0], true, int(q[0] & 0xFFFF), int(q[0] >> 16)});
+                        } else if (addr == 0x00u) {
+                            flush();
+                            prim = u32(val & 0x7FF);
+                        } else if (addr == 0x06u || addr == 0x07u) {
+                            flush();
+                        } else if (addr == 0x18u || addr == 0x19u) {
+                            flush();
+                            ofx = int(q[0] & 0xFFFF), ofy = int(q[1] & 0xFFFF);
+                        } else if ((addr == 0x40u || addr == 0x41u) && scope.draw != Draw::kMarker) {
+                            const u64 placed = PlaceScissor(val, s);
+                            q[0] = u32(placed), q[1] = u32(placed >> 32);
+                        }
+                    } else if (reg == 0x0u) {
+                        flush();
+                        prim = q[0] & 0x7FF;
+                    }
+                }
+            }
+            flush();
+        } else {            // REGLIST: two 64-bit registers a quadword
+            const u32 entries = nloop * nreg;
+            if (qi + (entries + 1) / 2 > qwords) break;
+            u32* base = words + qi * 4;
+            qi += (entries + 1) / 2;
+            for (u32 i = 0; i < entries; ++i) {
+                const u32 reg = u32(regs >> (4 * (i % nreg)) & 0xF);
+                u32* d = base + i * 2;
+                if (is_xyz(reg)) {
+                    group.push_back({&d[0], &d[0], true, int(d[0] & 0xFFFF), int(d[0] >> 16)});
+                } else if (reg == 0x0u) {
+                    flush();
+                    prim = d[0] & 0x7FF;
+                }
+            }
+            flush();
+        }
+    }
+    flush();
+}
+
+/* Sends [address, +qwc) placed by `scope`, the game's words put back after. */
+void SendPlaced(lifted::Context& c, ps2host::GuestFunction original, u32 address, u32 qwc, const Scope& scope) {
+    const Scale s = Current();
+    u8* raw = s.active() && qwc && qwc <= 0x4000 ? ps2host::GuestMemory().Translate(address, qwc * 16) : nullptr;
+    if (!raw) {
+        original(c);
+        return;
+    }
+    // The GIF copies the words as they are sent, so the game's buffer is put
+    // back after: a packet sent twice is placed once.
+    static thread_local std::vector<u32> saved;
+    saved.assign(reinterpret_cast<u32*>(raw), reinterpret_cast<u32*>(raw) + qwc * 4);
+    Rewrite(reinterpret_cast<u32*>(raw), qwc, s, scope);
+    original(c);
+    std::memcpy(raw, saved.data(), qwc * 16);
+}
+
+}  // namespace
+
+void ViewScreenMatrix(lifted::Context& c, ps2host::GuestFunction original, bool widen) {
+    const Scale s = Current();
+    if (widen && s.active()) {
+        c.f[13] = Bits(Bits(c.f[13]) * s.sx);
+        c.f[14] = Bits(Bits(c.f[14]) * s.sy);
+        // An off-centre view (a menu's AC preview) moves in with the 2D around it.
+        c.f[15] = Bits(2048.0f + (Bits(c.f[15]) - 2048.0f) * s.sx);
+        c.f[16] = Bits(2048.0f + (Bits(c.f[16]) - 2048.0f) * s.sy);
+    }
+    original(c);
+}
+
+void CullFrustum(lifted::Context& c, ps2host::GuestFunction original, u32 camera_pointer) {
+    const Scale s = Current();
+    if (!s.active()) {
+        original(c);
+        return;
+    }
+    // shortcut: both of the frustum's sides widen by the larger factor (a few
+    // more objects drawn above and below in Hor+), split x and y if it costs.
+    ps2host::Memory& mem = ps2host::GuestMemory();
+    const u32 scrz = u32(mem.Read(camera_pointer, 4)) + 0xEC;
+    const u32 saved = u32(mem.Read(scrz, 4));
+    mem.Write(scrz, Bits(Bits(saved) * std::min(s.sx, s.sy)), 4);
+    original(c);
+    mem.Write(scrz, saved, 4);
+}
+
+void Movie(lifted::Context& c, ps2host::GuestFunction original) {
+    const std::string aspect = ps2host::Setting("aspect", "4:3");
+    const bool pillarbox = aspect != "4:3";
+    if (pillarbox) {
+        ps2host::RunWindowAspect("4:3");
+        ps2host::Note("layered widescreen movie", "widescreen: movie shown at 4:3");
+    }
+    original(c);
+    // Put back unless the player chose another aspect meanwhile (F1).
+    // shortcut: a 4:3 picked during the movie looks like ours, so the old aspect
+    // returns for this run (the settings file keeps 4:3); an engine display-only
+    // aspect would fix it.
+    if (pillarbox && ps2host::Setting("aspect", "4:3") == "4:3") ps2host::RunWindowAspect(aspect);
+}
+
+void Send(lifted::Context& c, ps2host::GuestFunction original) {
+    if (g_scope.draw == Draw::kNone) {
+        original(c);
+        return;
+    }
+    SendPlaced(c, original, u32(c.r[4]), u32(c.r[5]), g_scope);
+}
+
+void MenuSend(lifted::Context& c, ps2host::GuestFunction original, u32 table, u32 index) {
+    ps2host::Memory& mem = ps2host::GuestMemory();
+    const u32 start = u32(mem.Read(table + 4 * u32(mem.Read(index, 4)), 4));
+    const u32 end = u32(c.r[4]);
+    SendPlaced(c, original, start, end > start ? (end - start) / 16 : 0, Scope{Draw::kMenu, 0, 0});
+}
+
+void MarkerAnchor(u32 anchor) {
+    if (g_scope.draw == Draw::kMarker) g_scope.anchor = anchor;
+}
+
+void SetHudGame(const std::pair<const char*, Anchor>* defaults, std::size_t count) {
+    ps2host::hud::Game game;
+    game.defaults = defaults;
+    game.default_count = count;
+    game.width = 640.0f;
+    game.height = 224.0f;
+    ps2host::hud::SetGame(game);
+}
+
+void Scoped(lifted::Context& c, ps2host::GuestFunction original, Draw draw, u32 object) {
+    const Scope saved = g_scope;
+    g_scope = Scope{draw, saved.draw == Draw::kNone ? object : saved.context, object};
+    if (saved.draw == Draw::kNone && draw == Draw::kHud) ps2host::hud::EditorInput();
+    original(c);
+    g_scope = saved;
+}
+
+}  // namespace widescreen
+}  // namespace layered
