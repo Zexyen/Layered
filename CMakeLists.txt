@@ -86,6 +86,7 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/fs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/ads.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/apm.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/sound/vag.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/sdr.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/syn.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/seq.cpp

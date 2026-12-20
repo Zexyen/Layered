@@ -150,6 +150,8 @@ inline s32 ReverbMul(s32 a, u16 coeff) {
     return s32((s64(a) * s16(coeff)) >> 15);
 }
 
+}  // namespace
+
 void DecodeAdpcmBlock(const u8* block, s16 out[kSamplesPerBlock], s32& older, s32& old) {
     static const s32 kF0[5] = {0, 60, 115, 98, 122};
     static const s32 kF1[5] = {0, 0, -52, -55, -60};
@@ -167,6 +169,8 @@ void DecodeAdpcmBlock(const u8* block, s16 out[kSamplesPerBlock], s32& older, s3
         out[i] = s16(s);
     }
 }
+
+namespace {
 
 /* Pre-decoded VAG waveform: flat s16 PCM with 3-sample Gaussian wrap history. */
 struct DecodedSample {

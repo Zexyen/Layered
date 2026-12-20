@@ -77,8 +77,12 @@ u32  StartStream(u32 core, u32 mode, u32 iop_address, u32 size);
 u32  StopStream(u32 core);
 u32  StreamStatus(u32 core);
 
-/* Auxiliary 48 kHz dry mix hook (used by FSIOPAPM mission briefing ADPCM voices). */
+/* Auxiliary 48 kHz dry mix hook on core 1 (FSIOPAPM briefing voices, vag.cpp radio voices). */
 void SetAuxMixCallback(std::function<void(s32* dry_l, s32* dry_r, u32 frames)> fn);
+
+/* One 16-byte PS-ADPCM block into its 28 samples, (older, old) the filter's
+   history from the block before (the voices' cache, vag.cpp's clips). */
+void DecodeAdpcmBlock(const u8* block, s16 out[28], s32& older, s32& old);
 
 /* Raw libsd register pass-throughs (FSIOPSND 0xD0/0x100 and SDRDRV 0x8010). */
 void SetRawParam(u32 entry, u32 value);

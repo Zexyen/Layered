@@ -1261,6 +1261,73 @@ void TestAc3SoundExtensions() {
     Check(reply_u32(call_fs(0x1170, {0, 1})) == 0, "0x1170 finds no SE-sequence voices");
 }
 
+/* 14. The mission radio voices (vag.cpp): a clip read from the EE address in
+   the EE's record, the status the EE polls, and the clip played at its pitch,
+   volume and length. */
+void TestEeVagStream() {
+    std::printf("Test 14: EE-fed VAG stream (acvag / FSSDEVAG)\n");
+    HeldClock held;
+    using namespace layered::sound;
+    CaptureSession capture(mixer::Backend::Native);
+    std::vector<s16>& out = capture.pcm;
+    mixer::Init();
+    mixer::SetCoreMainVolume(1, 0x3FFF, 0x3FFF);
+    mixer::SetAuxMixCallback(vag::Mix);
+    ps2host::iop::SoundCatchUp();  // the mixer's clock starts here
+
+    // Filter 0, shift 4, every nibble 3: each sample is 0x3000 >> 4 = 768, no history.
+    constexpr u32 kBlocks = 40, kRecord = 0x00100000, kClip = 0x00100100;
+    std::vector<u8> clip(kBlocks * 16, 0x33);
+    for (u32 b = 0; b < kBlocks; ++b) clip[b * 16] = 0x04, clip[b * 16 + 1] = b + 1 == kBlocks ? 0x07 : 0x02;
+    s16 decoded[28];
+    s32 older = 0, old = 0;
+    mixer::DecodeAdpcmBlock(clip.data(), decoded, older, old);
+    Check(decoded[0] == 768 && decoded[27] == 768, "VAG block decodes (filter 0, shift 4)");
+    ps2host::GuestMemory().WriteBytes(kClip, clip.data(), clip.size());
+    const u32 uncached = 0x20000000u | kClip;  // the EE hands over its uncached mirror
+    ps2host::GuestMemory().Write(kRecord + 8, uncached, 4);
+
+    vag::Init(kRecord);
+    Check(vag::Status() == 0 && !vag::Start() && !vag::Close(), "idle after Init: no Start, no Close");
+    Check(vag::Setup(u32(clip.size()), 24000) && vag::Status() == 3, "Setup: ready (3), the EE's cue to Start");
+    Check(!vag::Setup(u32(clip.size()), 24000), "Setup while set up fails");
+    vag::Volume(0x3FFF, 0x2000);
+    Check(vag::Start() && vag::Status() == 0xA, "Start: playing (0xA)");
+
+    out.clear();
+    ps2host::AdvanceClock(100'000'000ull);  // 100 ms: the clip is 76 ms
+    ps2host::iop::SoundCatchUp();
+    Check(vag::Status() == 8, "played out: ended (8), the EE's cue to Close");
+
+    // 24 kHz is pitch 0x800: two output frames a sample, to the second to last block.
+    u32 voiced = 0, first = 0;
+    s32 left = 0, right = 0;
+    for (std::size_t k = 0; k + 1 < out.size(); k += 2) {
+        if (!out[k]) continue;
+        if (!voiced++) first = u32(k / 2), left = out[k], right = out[k + 1];
+    }
+    Check(voiced == (kBlocks - 2) * 28 * 2, "length: (blocks - 2) * 28 samples at 24 kHz on 48 kHz");
+    Check(std::abs(left - 767) <= 2 && std::abs(right - 384) <= 2, "level: the samples at the voice's VOLL / VOLR");
+    for (u32 k = first; k < first + voiced; ++k)
+        if (out[2 * k] != left) {
+            Check(false, "the clip plays without gaps");
+            break;
+        }
+    Check(vag::Close() && vag::Status() == 0 && !vag::Close(), "Close: idle (0), a second Close fails");
+
+    // Pause holds the clip, Start resumes it.
+    Check(vag::Setup(u32(clip.size()), 24000) && vag::Start(), "a second clip starts");
+    ps2host::AdvanceClock(10'000'000ull);
+    ps2host::iop::SoundCatchUp();
+    Check(vag::Pause() && vag::Status() == 6 && !vag::Pause(), "Pause: paused (6)");
+    out.clear();
+    ps2host::AdvanceClock(10'000'000ull);
+    ps2host::iop::SoundCatchUp();
+    Check(std::all_of(out.begin(), out.end(), [](s16 s) { return s == 0; }), "silent while paused");
+    Check(vag::Start() && vag::Status() == 0xA && vag::Close(), "Start resumes, Close stops");
+    mixer::SetAuxMixCallback(nullptr);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1282,6 +1349,7 @@ int main(int argc, char** argv) {
     TestSpatialHrtfAndSurround();
     TestAc2aaSoundExtensions();
     TestAc3SoundExtensions();
+    TestEeVagStream();
 
     std::printf(g_failures ? "sound mixer tests: %d failed\n" : "sound mixer tests: all passed\n", g_failures);
     return g_failures ? EXIT_FAILURE : EXIT_SUCCESS;

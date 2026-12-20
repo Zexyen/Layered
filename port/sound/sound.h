@@ -246,7 +246,22 @@ void Mix(s32* dry_l, s32* dry_r, u32 frames);
 std::vector<u8> Rpc(u32 procedure, const std::vector<u8>& data);
 }  // namespace apm
 
-/* Native sound on: the mixer backend, the briefing voice mix, fs::Init. */
+/* ACIOPSS's acvag and FSSDEVAG: the mission radio voices, a VAG clip the EE
+   holds in its RAM (vag.cpp). */
+namespace vag {
+/* vagInit: idle. `ee_record` is the EE's record of the clip, whose word +8
+   is the clip's EE address. */
+void Init(u32 ee_record);
+bool Setup(u32 size, u32 rate);  // false while a clip is set up
+bool Start();   // from ready (3) or paused (6)
+bool Pause();   // while playing
+bool Close();   // false when idle
+void Volume(u16 left, u16 right);  // the voice's VOLL / VOLR
+u32 Status();   // 0 idle, 3 ready, 6 paused, 8 ended, 0xA playing
+void Mix(s32* dry_l, s32* dry_r, u32 frames);
+}  // namespace vag
+
+/* Native sound on: the mixer backend, the voice mixes (apm, vag), fs::Init. */
 void StartNativeSound();
 /* StartNativeSound with FSIOPSND's servers registered: 0x1010, sdr 0x80000701
    and FSIOPAPM 0x1234 (AC2, AC2:AA, AC3). */

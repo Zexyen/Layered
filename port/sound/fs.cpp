@@ -456,7 +456,10 @@ void StartNativeSound() {
         std::exit(ok ? 0 : 1);
     }
     apm::Reset();
-    mixer::SetAuxMixCallback(apm::Mix);
+    mixer::SetAuxMixCallback([](s32* dry_l, s32* dry_r, u32 frames) {
+        apm::Mix(dry_l, dry_r, frames);
+        vag::Mix(dry_l, dry_r, frames);
+    });
     ps2host::iop::EnableNativeSound(true);
     fs::Init();
 }
