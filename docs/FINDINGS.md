@@ -260,15 +260,18 @@ SE sent as an FE record (weapons, hits, explosions, boost) was dropped,
 modules' (`LAYERED_SOUND_VM=1`) within 0.3 dB in every 25-frame window
 (before: 3.3 dB under it, nothing over the music), each Square press fires
 port 4 program 45 every 25 frames, the frames and the radio clips are
-unchanged, and at `PS2HOST_FRAME_RATE=144` the SE records are the same ones
-in the same order, once a step. The first-mission scripts (stereo) are
+unchanged. At `PS2HOST_FRAME_RATE=144` the SE goes out once a game step: in a
+run with no input the SE records are the same ones in the same order as at
+60 fps; with input (firing, boosting) the gameplay diverges, so the records
+do too, but the per-step counts match (8081 vs 8080 SE flushes, 14135 vs
+14130 `0x411C0` volume packs) and nothing doubles. The first-mission scripts (stereo) are
 bit-identical in both games.
 
 Title BGM matches the disc's ADS decode (SNR ~20 dB) in both games, AC3 native
 matches the IOP VM path, and menu SE plays. Not done yet: SE controls (`Bx`,
 `Cx` records), user velocity tables, and an in-game check of ACIOPSS's ADS
 streams. `LAYERED_SOUND_LOG=1` logs every call, every SE record
-(`[sound] SE port n: bytes`) and the radio clips with their times.
+(`[sound] SE port n at T us: bytes`) and the radio clips with their times.
 `layered_sound_tests` holds the core's tests (native against SPU2 parity, the
 radio voice stream, an SE port).
 
