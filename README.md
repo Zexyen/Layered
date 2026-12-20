@@ -45,6 +45,10 @@ Early bring-up (`v0.1.0-dev`), part of the **Nest Program** alongside
   selector to pick *Armored Core 3* or *Silent Line* (with independent disc
   paths, SHA-256 verification, and a shared memory card directory for AC3 ->
   Silent Line save transfer), then boots the chosen title in the same window.
+- **In-game PC settings:** F9 (or L3 + R3) opens PC SETTINGS docked left over
+  the running game, in the launcher's Affogato look with the Python launcher's
+  catalog (`launcher/settings.json`): each change applies live and is saved to
+  `pc_settings.ini`, keys rebind on the KEYBOARD tab.
 - **Fast dev iteration:** Pass `--games ac3` or `--games ac3sl` to link only
   one game while iterating, or `--games both` (default) for the unified binary.
 
@@ -57,6 +61,7 @@ engine/             ps2-port-engine submodule (shared lifter, vurecomp, host, Vu
 port/               Shared C++ port layer linked once into `layered`
   layered_main.cpp  Unified entry point, CLI selector, disc auto-detection
   launcher.cpp      In-window dual-game selector & disc verification UI
+  settings_panel    In-game PC SETTINGS panel (F9) from launcher/settings.json
   common_overrides  Shared Vulkan / fast-load / VU1 / texture upscale defaults
   ac3/              Armored Core 3 (SLUS_204.35) overrides & IOP sound setup
   ac3sl/            Silent Line (SLUS_206.44) overrides & FSSD v2 IOP sound setup

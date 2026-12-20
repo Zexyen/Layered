@@ -298,26 +298,6 @@ std::string SavedDisc(const GameSpec& spec, const std::string& exe_dir) {
     return saved;
 }
 
-bool WriteBmp(const std::string& path, const std::vector<u32>& pixels, u32 w, u32 h) {
-    std::FILE* f = std::fopen(path.c_str(), "wb");
-    if (!f) return false;
-    const u32 bytes = w * h * 4u;
-    unsigned char head[54] = {'B', 'M'};
-    auto put32 = [&](int at, u32 v) {
-        for (int i = 0; i < 4; ++i) head[at + i] = u8(v >> (8 * i));
-    };
-    put32(2, 54 + bytes);
-    put32(10, 54);
-    put32(14, 40);
-    put32(18, w);
-    put32(22, u32(-s32(h)));        // (top-down)
-    head[26] = 1;
-    head[28] = 32;
-    put32(34, bytes);
-    const bool ok = std::fwrite(head, 1, 54, f) == 54 && std::fwrite(pixels.data(), 4, pixels.size(), f) == pixels.size();
-    return std::fclose(f) == 0 && ok;
-}
-
 // ------------------------------------------------------------------ Input
 
 enum Nav : int { kUp, kDown, kLeft, kRight, kAccept, kBack, kBrowse, kNavCount };
@@ -441,7 +421,7 @@ public:
             std::vector<u32> snap;
             RenderFrame(&snap, kDesignW, kDesignH, 0.25f, true);
             const std::string path = (std::filesystem::u8path(dir) / ("launcher_" + std::string(name) + ".bmp")).u8string();
-            ok = WriteBmp(path, snap, kDesignW, kDesignH) && ok;
+            ok = ui::WriteBmp(path, snap, kDesignW, kDesignH) && ok;
             std::fprintf(stderr, "[launcher] %s %s\n", ok ? "wrote" : "could not write", path.c_str());
         }
         return ok;

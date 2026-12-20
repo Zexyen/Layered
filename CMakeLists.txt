@@ -51,22 +51,27 @@ endif()
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/engine/host ${CMAKE_BINARY_DIR}/ps2host)
 include(${CMAKE_CURRENT_LIST_DIR}/engine/cmake/steam_audio.cmake)
 
-# The in-window Affogato launcher's embedded fonts (OFL) and brand art.
+# The Affogato UI's embedded fonts (OFL) and brand art (the in-window launcher), and the
+# in-game settings panel's catalog (launcher/settings.json, the Python launcher's).
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(LAYERED_LAUNCHER_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/launcher_generated)
 set(LAYERED_LAUNCHER_FONTS_INC ${LAYERED_LAUNCHER_GEN_DIR}/launcher_fonts.inc)
 set(LAYERED_LAUNCHER_ART_INC ${LAYERED_LAUNCHER_GEN_DIR}/launcher_art.inc)
+set(LAYERED_SETTINGS_CATALOG_INC ${LAYERED_LAUNCHER_GEN_DIR}/settings_catalog.inc)
+set(LAYERED_SETTINGS_JSON ${CMAKE_CURRENT_LIST_DIR}/launcher/settings.json)
 set(LAYERED_FONTS_DIR ${CMAKE_CURRENT_LIST_DIR}/port/fonts)
 set(LAYERED_ART_ICON ${CMAKE_CURRENT_LIST_DIR}/assets/icon.png)
 set(LAYERED_ART_PATCH ${CMAKE_CURRENT_LIST_DIR}/docs/brand/patch/layered-patch-1024.png)
 add_custom_command(
-    OUTPUT ${LAYERED_LAUNCHER_FONTS_INC} ${LAYERED_LAUNCHER_ART_INC}
+    OUTPUT ${LAYERED_LAUNCHER_FONTS_INC} ${LAYERED_LAUNCHER_ART_INC} ${LAYERED_SETTINGS_CATALOG_INC}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/port/gen_launcher_assets.py
             --fonts ${LAYERED_FONTS_DIR}
             --out-fonts ${LAYERED_LAUNCHER_FONTS_INC}
             --art-icon ${LAYERED_ART_ICON}
             --art-patch ${LAYERED_ART_PATCH}
             --out-art ${LAYERED_LAUNCHER_ART_INC}
+            --catalog ${LAYERED_SETTINGS_JSON}
+            --out-catalog ${LAYERED_SETTINGS_CATALOG_INC}
     DEPENDS ${CMAKE_CURRENT_LIST_DIR}/port/gen_launcher_assets.py
             ${LAYERED_FONTS_DIR}/orbitron-700.ttf
             ${LAYERED_FONTS_DIR}/orbitron-900.ttf
@@ -74,7 +79,8 @@ add_custom_command(
             ${LAYERED_FONTS_DIR}/rajdhani-700.ttf
             ${LAYERED_ART_ICON}
             ${LAYERED_ART_PATCH}
-    COMMENT "Generating the Layered Affogato launcher's fonts and art")
+            ${LAYERED_SETTINGS_JSON}
+    COMMENT "Generating the Layered Affogato UI's fonts, art and settings catalog")
 
 set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/layered_main.cpp
@@ -92,8 +98,10 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/mixer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/spatial.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/affogato_ui.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/settings_panel.cpp
     ${LAYERED_LAUNCHER_FONTS_INC}
     ${LAYERED_LAUNCHER_ART_INC}
+    ${LAYERED_SETTINGS_CATALOG_INC}
 )
 if(WIN32)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/layered.rc)
