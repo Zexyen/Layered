@@ -56,7 +56,7 @@ void RegisterAc3Widescreen() {
     ps2host::Override(0x00261440u, SendSpr, "AC3 widescreen: 2D GIF send (scratchpad)");
     ps2host::Override(0x002615B0u, SendRam, "AC3 widescreen: 2D GIF send (RAM)");
     ps2host::Override(0x0027F8A8u, MenuSend, "AC3 widescreen: front-end 2D GIF send");
-    ps2host::Override(0x00140080u, ScopedOverride<0x00140080u, F_00140080, Draw::kHud>, "AC3 widescreen: mission HUD");
+    // The mission HUD (0x00140080) is scoped by ac3_high_fps.cpp's override of it.
     ps2host::Override(0x0013E4E8u, ScopedOverride<0x0013E4E8u, F_0013E4E8, Draw::kHud>, "AC3 widescreen: MESSAGE box");
     ps2host::Override(0x002725A0u, ScopedOverride<0x002725A0u, F_002725A0, Draw::kMarker>, "AC3 widescreen: 3D markers");
     ps2host::Override(0x00158D58u, ScopedOverride<0x00158D58u, F_00158D58, Draw::kMarker>, "AC3 widescreen: 3D markers");

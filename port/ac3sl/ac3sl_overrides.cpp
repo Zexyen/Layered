@@ -18,6 +18,7 @@ namespace layered {
 
 void RegisterAc3SlSound();  // ac3sl_sound.cpp
 void RegisterAc3SlWidescreen();  // ac3sl_widescreen.cpp
+void RegisterAc3SlHighFps();  // ac3sl_high_fps.cpp
 
 namespace {
 
@@ -33,10 +34,10 @@ void RegisterAc3SlOverrides() {
     RegisterAc3SlSound();
     RegisterAc3SlFmv();
     RegisterAc3SlWidescreen();
+    RegisterAc3SlHighFps();
 
     // TODO(layered/ac3sl): Map SLUS_206.44 addresses for:
     //  - controls (twin-stick / mouse look / Key Assign prompts)
-    //  - high_fps (60Hz sim + interpolated rendering)
 }
 
 }  // namespace

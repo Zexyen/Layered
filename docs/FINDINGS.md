@@ -143,7 +143,7 @@ markers) brought to 4:3 about the marker's projected point where it is known
 | 4:3 cull frustum from 320/scrz, 224/scrz (run with scrz x Squeeze) | `0x0026C450` (camera `*0x005F1780`) | `0x00193F40` (camera `*0x0059CF18`) |
 | 2D GIF send (a0 address, a1 qwc): scratchpad / RAM | `0x00261440` / `0x002615B0` | `0x00189A80` / `0x00189BE8` |
 | Front-end GIF send (a0 end; start table / index) | `0x0027F8A8` (`0x005F1A20` / `0x005F1A28`) | `0x001F76C0` (`0x0059D760` / `0x0059D768`) |
-| Mission HUD scope (anchors by cell) | `0x00140080` (script interpreter, handlers at `0x004B81A0`) | `0x002E8B68`; layout list `0x002F9BC8`, radar `0x002EEEF0`, weapons `0x002F7EE0` |
+| Mission HUD scope (anchors by cell) | `0x00140080` (script interpreter, handlers at `0x004B81A0`; one override shared with high fps in `ac3_high_fps.cpp`) | `0x002E8B68`; layout list `0x002F9BC8`, radar `0x002EEEF0`, weapons `0x002F7EE0` |
 | MESSAGE box | `0x0013E4E8` | `0x002F1DF8` |
 | 3D markers (lock boxes, LOCK) | `0x002725A0`, `0x00158D58`, `0x0012B130` | `0x001A79C0` |
 | Lock-marker loop (entry stride 0x80; its point projected by `0x00189C48` from ra `0x002ED238`, smoothed GS x/y kept at entry+0x70/+0x74) | | `0x002ED170` |
@@ -182,3 +182,50 @@ matches the IOP VM path, and menu SE plays. Not done yet: SE-sequence ports
 FSSDEVAG), surround volume procedures, and an in-game check of ACIOPSS
 streams and FSIOPAPM briefing voices. `layered_sound_tests` holds the core's
 tests (native against SPU2 parity).
+
+## High FPS
+
+The FRAME RATE setting (60, 120, display) works in both games' missions:
+`port/high_fps.cpp` on the engine's `ps2host/high_fps.h`, the addresses in
+`port/ac3/ac3_high_fps.cpp` and `port/ac3sl/ac3sl_high_fps.cpp`. Both mission
+loops run one step and one picture a pass (no counted step loop), and both
+already have a "draw without stepping" path, link play's wait for the other
+console: a picture between steps takes it, so a step runs as at 60 by
+construction. Menus, garage, briefing, loading and movies are other loops
+and stay at 60 (the flip's other call sites leave; link play, split screen,
+pause and loading inside the loop too).
+
+Both draw a frame's 3D list at the **next** frame's start, and the list reads
+by address (DMA CALL / REF): the view slot's half for the camera (VU1 0x00 /
+0x1C) and the objects' matrices. So a picture between steps is placed right
+around that kick, between the slot's two halves (this step's and the last)
+and between the last two steps' matrices, and put back after it: nothing in
+a step ever sees a placed value. The draw's own copies of the camera
+(`0x00427600` / `0x0035F600` ...) are placed too, for the CPU and HUD.
+
+| Role | AC3 (`SLUS_204.35`) | Silent Line (`SLUS_206.44`) |
+| --- | --- | --- |
+| Mission loop (flip's call site) | `0x00271560` (`0x002720E0`) | `0x001A6A30` (`0x001A6AC4`) |
+| Flip | `0x00261230` | `0x00189848` |
+| `sceGsSyncV` (the blank) | `0x002D8CC8` | `0x0030F960` |
+| List kick at the frame's start (call site) | `0x00264380` (`0x0026F970`, after the bone copy `0x0025F2F8`) | `0x001A64D8` (`0x001A6B60`, copies pool 2 to pool 3) |
+| Frame start: pad, skipped between steps | `0x0026F980` (`0x00271680`) | `0x001A4610` (`0x001A6B68`) |
+| Step gate | `0x00128FB8` (`0x002718D4`): fp (`$s8`) = 0 | `0x001A6FE0` (`0x001A6B70`): `GS+0x10` = 0 |
+| Game's step counter | `gp-0x5770` `0x005F0280` + fp | `gp-0x4DC4` `0x0059D22C` + `GS+0x10` |
+| After the steps / the draw | `0x00158CE8` (`0x00271DDC`) / `0x00267D98` (`0x00271E28`) | `0x00191318` (`0x001A6E44`) |
+| View slot copy-out (a0 view, a1 dst, a2 kind, a3 half) | `0x0025D6A8` | `0x00198320` |
+| View slots (stride `0x1A0`, VP/View/InvRot `+0x20/+0xA0/+0x120` + half `* 0x40`) | `*(gp-0x42F0)` | `*(gp-0x4F98)` |
+| Matrices the kick reads | bones +0x00 (copied from +0x40), object lists `gp-0x5768/-0x5764/-0x5760`, ACs `0x005C0F00`, parts `0x005C1500`, misc `0x005C82A0` | matrix pool 2 (`*(gp-0x4D34)` entry 2, `0x018F9F00`) |
+| Once a step (skipped between steps) | sound `0x00137058`, `0x0013A998`; easing `0x001549D0`; task updates `0x00158CE8` (`0x00271DDC`) | checks `0x00173FA0`; easing `0x0017EF48`; sound `0x002DD670`, `0x002DD318`; task updates `0x002EB060` (`0x001A6DF0`) |
+| Task list (count at -0x10, stride 0x20, +0x0C update, +0x08 draw: fades are drawn every picture) | `0x006FE610`, draws `0x00158D58` | `0x01E10540`, draws `0x002EB0D0` |
+| Drawn each picture, state kept | the ACs' draws `0x001158B8` (`0x01E52500`-`0x01E58C00`), `0x001BF358` (`0x005F242C`), `0x00140080` (`0x004B82F0`) | - |
+| Not single player (60) | game `0x005B5690`: `+0x08` >= 2, `+0x13`, `+0x1F`; views `gp-0x422C` != 1 | `GS` `0x004D1A00`: `+0x1B` 4/5, `+0x12`, `+0x20`, `+0x50`; views `gp-0x5084` != 1 |
+
+Known limits: Silent Line's pool 2 is bump-allocated each step, so a step
+that changes its size (a shot, a kill) is shown unblended (the larger
+`frame_motion.py steps` every ~10 steps in its mission are not that: 60 has
+them too, the game's own); effects and
+projectiles outside the bones / pool step at 60; sceGsSyncV's poll is not an
+idle loop (`AddIdleLoop` moved virtual time's blanks and changed the 60 runs).
+The VP half is a projection: its w column has to be blended with the rest
+(kept from the step, AC3's pictures between steps came out zoomed out).

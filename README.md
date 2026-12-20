@@ -32,6 +32,15 @@ Early bring-up (`v0.1.0-dev`), part of the **Nest Program** alongside
   AC3's FSIOPSND / FSIOPAPM / ACIOPSS and Silent Line's FSSD on top: title BGM,
   menu SE and movie audio play natively in both games. `LAYERED_SOUND_VM=1`
   runs the original IOP modules instead.
+- **Widescreen:** the ASPECT setting (16:9, 21:9 or AUTO) gives Hor+ 3D in
+  missions, cutscenes and the front end, with the HUD anchored to the corners
+  (F10 moves each element) and menus kept at 4:3 in the centre. Movies stay
+  4:3. The AC3 briefing is still stretched.
+- **High frame rates:** the FRAME RATE setting (120 or the display's rate)
+  draws interpolated pictures between the game's 60 steps in missions; menus,
+  the garage, loading and movies stay at 60.
+- **Resolution scaling:** RESOLUTION 1X to 6X (4K) from the engine's GPU
+  renderer.
 - **In-window dual-game launcher:** Launching `layered` opens the unified
   selector to pick *Armored Core 3* or *Silent Line* (with independent disc
   paths, SHA-256 verification, and a shared memory card directory for AC3 ->
