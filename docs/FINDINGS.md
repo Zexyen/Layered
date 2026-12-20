@@ -126,8 +126,10 @@ aspect=16:9` headless). At 4:3 every hook calls the game's own code untouched
 Hor+ 3D, narrower ones Vert+. The 2D is moved in the GIF packets as they are
 sent (Deimos's AC2:AA design): the HUD by `ps2host::hud` anchors (F10 editor,
 corners by default), menus, titles and splash art kept 4:3 in the middle,
-full-width fills and strip backdrops stretched, sprites tied to the 3D (lock
-markers) brought to 4:3 about their own centre. Movies switch the picture to
+full-width fills and strip backdrops stretched (also inside marker scopes:
+AC3's cutscene fades go out under `0x00158D58`), sprites tied to the 3D (lock
+markers) brought to 4:3 about the marker's projected point where it is known
+(SL), else each about its own centre. Movies switch the picture to
 4:3 while they play. Both games draw 2D in a 640x224 field at XYOFFSET
 (1728, 1936), so GS (2048, 2048) is the screen's middle.
 
@@ -135,7 +137,7 @@ markers) brought to 4:3 about their own centre. Movies switch the picture to
 | --- | --- | --- |
 | `sceVu0ViewScreenMatrix` (a0 dst, f12 scrz, f13 ax, f14 ay, f15/f16 cx/cy) | `0x002E6858` | `0x0031D950` |
 | Main projection, rebuilt each frame (gameplay, cutscenes; widened) | `0x00427480` | `0x0035F400` |
-| Front-end / menu / garage cameras (widened, off-centre cx moved in) | ra `0x002C4C10` (`F_002C4A80`, objects `0x005CAD80`, `0x005CAF00`) | ra `0x00276970` (`F_002767D8`) |
+| Front-end / menu / garage cameras (widened, off-centre cx moved in) | ra `0x002C4C18` (`F_002C4A80`, objects `0x005CAD80`, `0x005CAF00`) | ra `0x00276970` (`F_002767D8`) |
 | Left untouched (offscreen, ay +-1) | `0x00427500`, `0x01C1xxxx` RTT, stack (`F_002C4FD8`), `0x0048E350` pad camera | env map `0x005C9090/9190`, shadows `0x005CA880`, `0x0035F780`, `0x004E9C00`, `0x003A9FD0`, `F_00198CD8` |
 | Camera array, scrz (FOV) at +0xEC | `0x00427900`, stride 0x100 | `0x0034B280`, stride 0x100 |
 | 4:3 cull frustum from 320/scrz, 224/scrz (run with scrz x Squeeze) | `0x0026C450` (camera `*0x005F1780`) | `0x00193F40` (camera `*0x0059CF18`) |
@@ -144,6 +146,7 @@ markers) brought to 4:3 about their own centre. Movies switch the picture to
 | Mission HUD scope (anchors by cell) | `0x00140080` (script interpreter, handlers at `0x004B81A0`) | `0x002E8B68`; layout list `0x002F9BC8`, radar `0x002EEEF0`, weapons `0x002F7EE0` |
 | MESSAGE box | `0x0013E4E8` | `0x002F1DF8` |
 | 3D markers (lock boxes, LOCK) | `0x002725A0`, `0x00158D58`, `0x0012B130` | `0x001A79C0` |
+| Lock-marker loop (entry stride 0x80; its point projected by `0x00189C48` from ra `0x002ED238`, smoothed GS x/y kept at entry+0x70/+0x74) | | `0x002ED170` |
 | Blocking movie players (4:3 while playing) | `0x00161018`, `0x001D42F8` | `0x002992A8`, `0x001477A0` |
 
 The FCS lock box is left as drawn: in the 16:9 runs it narrows by 3/4 with

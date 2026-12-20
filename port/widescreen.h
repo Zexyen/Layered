@@ -21,7 +21,7 @@ namespace widescreen {
 enum class Draw {
     kNone,      // as the game drew it
     kHud,       // flat HUD: brought in to its anchor (ps2host::hud, F10 editor)
-    kMarker,    // tied to the 3D (lock boxes, markers): sprites keep their place, each brought to 4:3 about its centre
+    kMarker,    // tied to the 3D (lock boxes, markers): sprites keep their place, brought to 4:3 about the anchor or each its centre
     kMenu,      // menus, titles, splash art: 4:3 in the middle; full-width fills and backdrops stay stretched
 };
 
@@ -37,6 +37,9 @@ void Movie(lifted::Context& c, ps2host::GuestFunction original);
 void Send(lifted::Context& c, ps2host::GuestFunction original);
 /* A front-end GIF send of [*(table + 4 * *index), a0 end): placed as kMenu. */
 void MenuSend(lifted::Context& c, ps2host::GuestFunction original, u32 table, u32 index);
+/* Inside a kMarker scope: the marker drawn next is brought to 4:3 about the
+   GS point (s32 x, y) at guest `anchor`, read as each sprite is sent. */
+void MarkerAnchor(u32 anchor);
 /* The game's HUD for ps2host::hud (anchors by "hud.<context>.<object>.<cell>"). */
 void SetHudGame(const std::pair<const char*, ps2host::hud::Anchor>* defaults, std::size_t count);
 

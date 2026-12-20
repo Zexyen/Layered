@@ -14,6 +14,8 @@ void F_002EEEF0(lifted::Context& c);
 void F_002F7EE0(lifted::Context& c);
 void F_002F1DF8(lifted::Context& c);
 void F_001A79C0(lifted::Context& c);
+void F_002ED170(lifted::Context& c);
+void F_00189C48(lifted::Context& c);
 }  // namespace layered_ac3sl
 
 namespace layered {
@@ -40,6 +42,12 @@ void Movie2(lifted::Context& c) { widescreen::Movie(c, F_001477A0); }
 void SendSpr(lifted::Context& c) { widescreen::Send(c, F_00189A80); }
 void SendRam(lifted::Context& c) { widescreen::Send(c, F_00189BE8); }
 void MenuSend(lifted::Context& c) { widescreen::MenuSend(c, F_001F76C0, 0x0059D760u, 0x0059D768u); }
+// The lock-marker loop (F_002ED170) projects each target's a2 = entry+0x30
+// here, then keeps its smoothed GS point at entry+0x70/+0x74 and draws around it.
+void ProjectPoint(lifted::Context& c) {
+    if (u32(c.r[31]) == 0x002ED238u) widescreen::MarkerAnchor(u32(c.r[6]) + 0x40u);
+    F_00189C48(c);
+}
 
 // The HUD's corners: the radar and weapon lists right, the layout list's
 // gauges (AP, energy, boost, radar frame) by the third they lie in.
@@ -66,6 +74,8 @@ void RegisterAc3SlWidescreen() {
     ps2host::Override(0x002F7EE0u, ScopedOverride<0x002F7EE0u, F_002F7EE0, Draw::kHud>, "Silent Line widescreen: HUD weapons");
     ps2host::Override(0x002F1DF8u, ScopedOverride<0x002F1DF8u, F_002F1DF8, Draw::kHud>, "Silent Line widescreen: MESSAGE box");
     ps2host::Override(0x001A79C0u, ScopedOverride<0x001A79C0u, F_001A79C0, Draw::kMarker>, "Silent Line widescreen: 3D markers");
+    ps2host::Override(0x002ED170u, ScopedOverride<0x002ED170u, F_002ED170, Draw::kMarker>, "Silent Line widescreen: lock markers");
+    ps2host::Override(0x00189C48u, ProjectPoint, "Silent Line widescreen: a lock marker's anchor");
     widescreen::SetHudGame(kHudAnchors, std::size(kHudAnchors));
 }
 

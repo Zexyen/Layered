@@ -25,7 +25,7 @@ using widescreen::ScopedOverride;
 
 // SLUS_204.35 (docs/FINDINGS.md "Widescreen").
 constexpr u32 kMainProjection = 0x00427480u;     // gameplay and cutscenes, rebuilt each frame
-constexpr u32 kFrontEndCamera = 0x002C4C10u;     // return into F_002C4A80: title / menu / garage cameras
+constexpr u32 kFrontEndCamera = 0x002C4C18u;     // return into F_002C4A80: title / menu / garage cameras
 
 void ViewScreenMatrix(lifted::Context& c) {
     // Offscreen ones (0x00427500 ay -1, the 0x01C1xxxx render targets) stay.

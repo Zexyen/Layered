@@ -50,6 +50,7 @@ Scale Current() {
 struct Scope {
     Draw draw = Draw::kNone;
     u32 context = 0, object = 0;
+    u32 anchor = 0;     // kMarker: guest address of the marker's GS x, y (s32 each), 0 for none
 };
 Scope g_scope;
 
@@ -79,10 +80,26 @@ void Place(const std::vector<Vertex>& verts, const Scale& s, const Scope& scope,
     const float px0 = (x0 - kOfx) / 16.0f, px1 = (x1 - kOfx) / 16.0f;
     const float py0 = (y0 - kOfy) / 16.0f, py1 = (y1 - kOfy) / 16.0f;
 
+    // Fills across the whole width (fades, flashes, clears) and backdrops
+    // (Silent Line's title layers: strips, some running past both edges)
+    // cover the wider picture; a full-screen sprite of 4:3 art (the splash
+    // pictures) keeps its shape.
+    const bool art = (prim & 0x10u) != 0 && (prim & 7u) == 6u;
+    if (px0 <= 2.0f && px1 >= 638.0f && (!art || px0 < -2.0f || px1 > 642.0f)) return;
+
     if (scope.draw == Draw::kMarker) {
         if ((prim & 7u) != 6u) return;      // lines and polygons are projected from the 3D already
+        // A marker with a known anchor shrinks about it as a whole (its pieces
+        // and label keep their 4:3 layout); otherwise each sprite about its centre.
+        // shortcut: only Silent Line's lock markers have an anchor, give AC3's one if they look spread.
+        int ax = 0, ay = 0;
+        if (scope.anchor) {
+            ps2host::Memory& mem = ps2host::GuestMemory();
+            ax = int(mem.Read(scope.anchor, 4)), ay = int(mem.Read(scope.anchor + 4, 4));
+        }
         for (std::size_t i = 0; i + 1 < verts.size(); i += 2) {
-            const int cx = (verts[i].x + verts[i + 1].x) / 2, cy = (verts[i].y + verts[i + 1].y) / 2;
+            const int cx = scope.anchor ? ax : (verts[i].x + verts[i + 1].x) / 2;
+            const int cy = scope.anchor ? ay : (verts[i].y + verts[i + 1].y) / 2;
             for (std::size_t j = i; j < i + 2; ++j) {
                 SetX(verts[j], About(verts[j].x, cx, s.sx));
                 SetY(verts[j], About(verts[j].y, cy, s.sy));
@@ -90,13 +107,6 @@ void Place(const std::vector<Vertex>& verts, const Scale& s, const Scope& scope,
         }
         return;
     }
-
-    // Fills across the whole width (fades, flashes, clears) and backdrops
-    // (Silent Line's title layers: strips, some running past both edges)
-    // cover the wider picture; a full-screen sprite of 4:3 art (the splash
-    // pictures) keeps its shape.
-    const bool art = (prim & 0x10u) != 0 && (prim & 7u) == 6u;
-    if (px0 <= 2.0f && px1 >= 638.0f && (!art || px0 < -2.0f || px1 > 642.0f)) return;
 
     Anchor anchor = Anchor::kCentre;
     if (scope.draw == Draw::kHud) {
@@ -270,7 +280,10 @@ void Movie(lifted::Context& c, ps2host::GuestFunction original) {
         ps2host::Note("layered widescreen movie", "widescreen: movie shown at 4:3");
     }
     original(c);
-    // Put back unless the player chose 4:3 meanwhile (F1).
+    // Put back unless the player chose another aspect meanwhile (F1).
+    // shortcut: a 4:3 picked during the movie looks like ours, so the old aspect
+    // returns for this run (the settings file keeps 4:3); an engine display-only
+    // aspect would fix it.
     if (pillarbox && ps2host::Setting("aspect", "4:3") == "4:3") ps2host::RunWindowAspect(aspect);
 }
 
@@ -287,6 +300,10 @@ void MenuSend(lifted::Context& c, ps2host::GuestFunction original, u32 table, u3
     const u32 start = u32(mem.Read(table + 4 * u32(mem.Read(index, 4)), 4));
     const u32 end = u32(c.r[4]);
     SendPlaced(c, original, start, end > start ? (end - start) / 16 : 0, Scope{Draw::kMenu, 0, 0});
+}
+
+void MarkerAnchor(u32 anchor) {
+    if (g_scope.draw == Draw::kMarker) g_scope.anchor = anchor;
 }
 
 void SetHudGame(const std::pair<const char*, Anchor>* defaults, std::size_t count) {
