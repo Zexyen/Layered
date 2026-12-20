@@ -51,8 +51,11 @@ struct Scope {
     Draw draw = Draw::kNone;
     u32 context = 0, object = 0;
     u32 anchor = 0;     // kMarker: guest address of the marker's GS x, y (s32 each), 0 for none
+    bool backdrop_art = false;  // full-screen art is a backdrop (stretched), not a 4:3 picture
 };
 Scope g_scope;
+bool g_inline = false;      // the scope kicks the GIF's DMA itself: placed by the PATH3 filter
+bool g_sending = false;     // inside SendPlaced: placed already
 
 struct Vertex {
     u32* word_x;
@@ -85,7 +88,10 @@ void Place(const std::vector<Vertex>& verts, const Scale& s, const Scope& scope,
     // cover the wider picture; a full-screen sprite of 4:3 art (the splash
     // pictures) keeps its shape.
     const bool art = (prim & 0x10u) != 0 && (prim & 7u) == 6u;
-    if (px0 <= 2.0f && px1 >= 638.0f && (!art || px0 < -2.0f || px1 > 642.0f)) return;
+    if (px0 <= 2.0f && px1 >= 638.0f && (!art || scope.backdrop_art || px0 < -2.0f || px1 > 642.0f)) return;
+    // shortcut: AC3's briefing tiles its backdrop with 128x48 sprites on a 128-px grid (5x5); another
+    // tiled backdrop needs its own size here, or a look at the whole packet instead of one group.
+    if (scope.backdrop_art && art && px1 - px0 == 128.0f && py1 - py0 == 48.0f && int(px0) % 128 == 0) return;
 
     if (scope.draw == Draw::kMarker) {
         if ((prim & 7u) != 6u) return;      // lines and polygons are projected from the 3D already
@@ -238,7 +244,9 @@ void SendPlaced(lifted::Context& c, ps2host::GuestFunction original, u32 address
     static thread_local std::vector<u32> saved;
     saved.assign(reinterpret_cast<u32*>(raw), reinterpret_cast<u32*>(raw) + qwc * 4);
     Rewrite(reinterpret_cast<u32*>(raw), qwc, s, scope);
+    g_sending = true;
     original(c);
+    g_sending = false;
     std::memcpy(raw, saved.data(), qwc * 16);
 }
 
@@ -321,6 +329,23 @@ void Scoped(lifted::Context& c, ps2host::GuestFunction original, Draw draw, u32 
     if (saved.draw == Draw::kNone && draw == Draw::kHud) ps2host::hud::EditorInput();
     original(c);
     g_scope = saved;
+}
+
+void InlineScoped(lifted::Context& c, ps2host::GuestFunction original, Draw draw, u32 object) {
+    static const bool filter = [] {
+        ps2host::SetPath3Filter([] { return g_inline && !g_sending && Current().active(); },
+                                [](u32* words, u32 count, u32) { Rewrite(words, count / 4, Current(), g_scope); });
+        return true;
+    }();
+    (void)filter;
+    const Scope saved_scope = g_scope;
+    const bool saved = g_inline;
+    g_inline = true;
+    // (AC3's briefing draws its blue backdrop as one full-screen sprite)
+    g_scope = Scope{draw, saved_scope.draw == Draw::kNone ? object : saved_scope.context, object, 0, true};
+    original(c);
+    g_scope = saved_scope;
+    g_inline = saved;
 }
 
 }  // namespace widescreen

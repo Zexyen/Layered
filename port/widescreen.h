@@ -48,6 +48,11 @@ void SetHudGame(const std::pair<const char*, ps2host::hud::Anchor>* defaults, st
 void Scoped(lifted::Context& c, ps2host::GuestFunction original, Draw draw, u32 object);
 template <u32 kAddress, ps2host::GuestFunction kOriginal, Draw kDraw>
 void ScopedOverride(lifted::Context& c) { Scoped(c, kOriginal, kDraw, kAddress); }
+/* The same for draw code that kicks the GIF's DMA itself (inline register
+   writes, no send function to hook): its transfers are placed as they go. */
+void InlineScoped(lifted::Context& c, ps2host::GuestFunction original, Draw draw, u32 object);
+template <u32 kAddress, ps2host::GuestFunction kOriginal, Draw kDraw>
+void InlineScopedOverride(lifted::Context& c) { InlineScoped(c, kOriginal, kDraw, kAddress); }
 
 }  // namespace widescreen
 }  // namespace layered

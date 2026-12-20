@@ -35,7 +35,7 @@ Early bring-up (`v0.1.0-dev`), part of the **Nest Program** alongside
 - **Widescreen:** the ASPECT setting (16:9, 21:9 or AUTO) gives Hor+ 3D in
   missions, cutscenes and the front end, with the HUD anchored to the corners
   (F10 moves each element) and menus kept at 4:3 in the centre. Movies stay
-  4:3. The AC3 briefing is still stretched.
+  4:3.
 - **High frame rates:** the FRAME RATE setting (120 or the display's rate)
   draws interpolated pictures between the game's 60 steps in missions; menus,
   the garage, loading and movies stay at 60.

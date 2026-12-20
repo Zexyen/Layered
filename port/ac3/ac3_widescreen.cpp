@@ -13,6 +13,7 @@ void F_0013E4E8(lifted::Context& c);
 void F_002725A0(lifted::Context& c);
 void F_00158D58(lifted::Context& c);
 void F_0012B130(lifted::Context& c);
+void F_0013B208(lifted::Context& c);
 }  // namespace layered_ac3
 
 namespace layered {
@@ -22,6 +23,7 @@ using namespace layered_ac3;
 using ps2host::hud::Anchor;
 using widescreen::Draw;
 using widescreen::ScopedOverride;
+using widescreen::InlineScopedOverride;
 
 // SLUS_204.35 (docs/FINDINGS.md "Widescreen").
 constexpr u32 kMainProjection = 0x00427480u;     // gameplay and cutscenes, rebuilt each frame
@@ -61,6 +63,8 @@ void RegisterAc3Widescreen() {
     ps2host::Override(0x002725A0u, ScopedOverride<0x002725A0u, F_002725A0, Draw::kMarker>, "AC3 widescreen: 3D markers");
     ps2host::Override(0x00158D58u, ScopedOverride<0x00158D58u, F_00158D58, Draw::kMarker>, "AC3 widescreen: 3D markers");
     ps2host::Override(0x0012B130u, ScopedOverride<0x0012B130u, F_0012B130, Draw::kMarker>, "AC3 widescreen: 3D markers");
+    // The briefing's emitters write the GIF's DMA registers themselves.
+    ps2host::Override(0x0013B208u, InlineScopedOverride<0x0013B208u, F_0013B208, Draw::kMenu>, "AC3 widescreen: briefing");
     widescreen::SetHudGame(kHudAnchors, std::size(kHudAnchors));
 }
 

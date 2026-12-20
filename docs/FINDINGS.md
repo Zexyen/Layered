@@ -154,12 +154,17 @@ the Hor+ projection in both games (SL's `F_002EDB20` under `0x001A79C0`, AC3's
 line packets under `0x002725A0 > 0x00126988`), so it is projected from the 3D
 and keeps matching the lock cone.
 
-Known gaps: the AC3 briefing (`0x0013B208`) writes the GIF DMA registers
-inline from its emitters (`0x0013C400`, `0x0013C6D8`, `0x0013CA38`,
-`0x0013CD88`, `0x0013BE48`, `0x0013C1E0`, `0x0013D0A0`; about 80 such
-functions in AC3), so it stays stretched; an engine GIF-send filter would
-cover them all. The garage, shop, pause menus and VS split screen were not
-run at 16:9.
+The AC3 briefing (`0x0013B208`) writes the GIF's DMA registers inline from its
+emitters (`0x0013C400`, `0x0013C6D8`, `0x0013CA38`, `0x0013CD88`, `0x0013BE48`,
+`0x0013C1E0`, `0x0013D0A0`), so there is no send function to hook: its scope
+places the GIF channel's transfers as they go (the engine's `SetPath3Filter`,
+active only inside such a scope). Its blue backdrop is a 5x5 grid of 128x48
+sprites, left stretched; the text, logo and frame are 4:3 in the middle. About
+80 AC3 functions write the GIF registers inline; others found stretched take
+the same `InlineScopedOverride`.
+
+Known gaps: the shop was checked at 16:9 in a real window (fine); the garage,
+pause menus and VS split screen were not.
 
 ## Native sound
 
