@@ -81,6 +81,7 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/common_overrides.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/launcher.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/fmv.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/widescreen.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/fs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/ads.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/apm.cpp
@@ -110,6 +111,7 @@ set(LAYERED_GEN_SOURCES "")
 if(LAYERED_INCLUDE_AC3)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_overrides.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_fmv.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_widescreen.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_sound.cpp)
     file(GLOB LAYERED_AC3_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3/*.cpp")
     if(NOT LAYERED_AC3_GEN)
@@ -123,6 +125,7 @@ endif()
 if(LAYERED_INCLUDE_AC3SL)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_overrides.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_fmv.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_widescreen.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_sound.cpp)
     file(GLOB LAYERED_AC3SL_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3sl/*.cpp")
     if(NOT LAYERED_AC3SL_GEN)

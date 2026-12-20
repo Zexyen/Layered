@@ -1,0 +1,52 @@
+#ifndef LAYERED_WIDESCREEN_H
+#define LAYERED_WIDESCREEN_H
+
+#include <cstddef>
+#include <utility>
+
+#include "ps2host/host.h"
+#include "ps2host/hud.h"
+
+/* Widescreen for Armored Core 3 and Silent Line (the "aspect" setting): Hor+
+   (Vert+ below 4:3) 3D at sceVu0ViewScreenMatrix, the 2D brought back to its
+   4:3 shape in the GIF packets the game sends, movies shown at 4:3. At 4:3
+   every hook calls the game's own code untouched. Shared by both games; the
+   addresses are in ac3/ac3_widescreen.cpp and ac3sl/ac3sl_widescreen.cpp
+   (docs/FINDINGS.md "Widescreen"). Ideas from Deimos' AC2:AA widescreen.cpp. */
+
+namespace layered {
+namespace widescreen {
+
+/* How the 2D sent inside a scope is placed in the wider picture. */
+enum class Draw {
+    kNone,      // as the game drew it
+    kHud,       // flat HUD: brought in to its anchor (ps2host::hud, F10 editor)
+    kMarker,    // tied to the 3D (lock boxes, markers): sprites keep their place, each brought to 4:3 about its centre
+    kMenu,      // menus, titles, splash art: 4:3 in the middle; full-width fills and backdrops stay stretched
+};
+
+/* sceVu0ViewScreenMatrix(a0 m, f12 scrz, f13 ax, f14 ay, f15 cx, f16 cy, ...):
+   `widen` an on-screen projection (else the original as called). */
+void ViewScreenMatrix(lifted::Context& c, ps2host::GuestFunction original, bool widen);
+/* The game's 4:3 cull frustum, built from 320/scrz and 224/scrz of the camera
+   `*camera_pointer` (scrz at +0xEC): built for the wider view. */
+void CullFrustum(lifted::Context& c, ps2host::GuestFunction original, u32 camera_pointer);
+/* A blocking movie player: the picture at 4:3 while it plays. */
+void Movie(lifted::Context& c, ps2host::GuestFunction original);
+/* A GIF DMA send(a0 address, a1 qwc): the packet placed by the current scope. */
+void Send(lifted::Context& c, ps2host::GuestFunction original);
+/* A front-end GIF send of [*(table + 4 * *index), a0 end): placed as kMenu. */
+void MenuSend(lifted::Context& c, ps2host::GuestFunction original, u32 table, u32 index);
+/* The game's HUD for ps2host::hud (anchors by "hud.<context>.<object>.<cell>"). */
+void SetHudGame(const std::pair<const char*, ps2host::hud::Anchor>* defaults, std::size_t count);
+
+/* A draw function's 2D placed as `kDraw`, named after it (the object) and the
+   scope it runs in (the context). */
+void Scoped(lifted::Context& c, ps2host::GuestFunction original, Draw draw, u32 object);
+template <u32 kAddress, ps2host::GuestFunction kOriginal, Draw kDraw>
+void ScopedOverride(lifted::Context& c) { Scoped(c, kOriginal, kDraw, kAddress); }
+
+}  // namespace widescreen
+}  // namespace layered
+
+#endif  // LAYERED_WIDESCREEN_H
