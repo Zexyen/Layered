@@ -728,6 +728,7 @@ public:
         switch (entry >> 8) {
         case 0x00: return u16(v.voll);
         case 0x01: return u16(v.volr);
+        case 0x02: return u16(v.pitch);
         default: return 0;
         }
     }

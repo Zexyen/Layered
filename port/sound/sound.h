@@ -168,6 +168,12 @@ const u8* VoiceStatus();
 int GetChStat(u32 port, u8 out[16]);
 /* sceHSyn_MSGetVoiceStateByID (RPC 0x1100): active voice count for (port, id). */
 int VoiceCountById(u32 port, u8 id);
+/* The port's input as SE messages (true: FSIOPSND's fsSnd_SetCslSeStream) or
+   MIDI (false: Silent Line's SetCslMidiStream). 0, or -1 for a bad port. */
+int SetSeMode(u32 port, bool se);
+/* sceHSyn_SERetrieveVoiceNumberByID: the SE voices of `id` on an SE-mode
+   port, as core * 24 + voice into `out`; their count, or -1 (a MIDI port). */
+int SeVoices(u32 port, u32 id, u8 out[48]);
 }  // namespace syn
 
 /* MODMIDI: the sequencer (§7), as AC2 uses it: 4 players of SQ files, player p
@@ -206,6 +212,15 @@ u32 ChannelMessage(u32 player, u32 message);
 /* Whether init, sound on/off and effect changes also drive the ADS stream, as
    FSIOPSND's do (the default); Silent Line moved the stream to FSSDADS. */
 void SetOwnsAds(bool owns);
+/* An SE id's voice volumes (VOLL, VOLR), set on its voices at the end of the
+   next tick: how the surround setting gives each SE its volume and pan. */
+struct Surround {
+    u32 id;
+    u16 left, right;
+};
+/* The next of the tick's 127 entries (FSIOPSND's gSurroundInfo), null when
+   they're used up. An entry keeps what it last held until it is written. */
+Surround* NextSurround();
 }  // namespace fs
 
 /* FSIOPSND's ADS stream (§10): PCM16 stereo by LSN from the disc into an IOP

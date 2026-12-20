@@ -19,11 +19,15 @@
  * written only when they changed. That is also the only place a voice's end
  * is seen, by polling ENVX and ENDX.
  *
+ * A port can take SE messages instead of MIDI (sceHSyn's SE mode, AC3's and
+ * Silent Line's surround setting): FE records that key a program of the bank
+ * slot their channel names, see ParseSe.
+ *
  * Dropped, as AC2's 125 banks never use them (spec §4.3, §14): LFOs (and so
- * CC1/CC2, their depths), key and velocity cross-fades, velocity curves other
- * than the identity, exclusive groups, noise, surround pan, reserved voices
- * and user tables; and the 21 us wait between a key-on and a key-off of the
- * same voice, which the SPU2 model orders by call already.
+ * CC1/CC2, their depths), key and velocity cross-fades, user velocity tables,
+ * exclusive groups, noise, surround pan, reserved voices; and the 21 us wait
+ * between a key-on and a key-off of the same voice, which the SPU2 model
+ * orders by call already.
  */
 
 #include "mixer.h"
@@ -43,6 +47,13 @@ constexpr u16 kPortaUp = 2, kPortaDown = 4, kPending = 8, kDamped = 0x100, kHeld
 constexpr u32 kTickMs88 = (kTickUs << 8) / 1000;  // the tick in ms, 8.8 fixed: portamento's unit
 
 struct Voice;
+/* An SE note's 32-bit id, bank slot (its channel) and program, and its raw
+   SPU pitch (0: from the key, as a MIDI note's). */
+struct SeTag {
+    u32 id = 0;
+    u16 pitch = 0;
+    u8 slot = 0xFF, prog = 0;
+};
 /* A voice list, head first. */
 struct List {
     std::vector<Voice*> v;
@@ -72,6 +83,7 @@ struct Channel {
 };
 
 struct Port {
+    bool se = false;                 // SE mode: its stream holds SE messages, not MIDI
     u8 prio = 0, max_voices = 48;    // added to the samples' priorities; polyphony
     u8 owned = 0;                    // voices it holds
     u16 master = 0x100;              // 0x100 unity
@@ -101,6 +113,8 @@ struct Voice {
     u16 porta_step = 0;
     u32 rate = 0;                    // the sample's rate / 48000, 16.16
     u8 key = 0, id = 0, vel = 0, expr = 0;
+    u8 vel_curve = 0;                // its sample set's velocity curve
+    SeTag se;                        // what an SE note-on said, for its note-off and 0x1170
     u8 grace = 0;                    // ticks after its key-on its ENDX is not believed
     u8 gain_l = 0, gain_r = 0;       // pan, 0..0x80
 };
@@ -231,6 +245,7 @@ void UpdatePitch(Voice* v) {
     const s32 offset = v->bend + v->porta;
     if (offset == v->last_pitch) return;
     v->last_pitch = offset;
+    if (v->se.pitch) return mixer::SetVoicePitch(v->core, v->vn, std::min<u16>(v->se.pitch, 0x3FFF));
     s32 note = v->key + S8(v->prog + prog::kTranspose) + S8(v->split + split::kTranspose);
     s32 fine = offset + S8(v->prog + prog::kDetune) + S8(v->smpl + smpl::kDetune) + S8(v->split + split::kDetune);
     if (fine < 0) {  // to a lower note and a positive fine
@@ -255,12 +270,29 @@ u16 KeyFollow(u16 adsr, u8 key, u32 follow, u32 mask, u32 shift) {
     return u16((adsr & ~(mask << shift)) | u32(field) << shift);
 }
 
+/* x * x / 127, or x when that is 0. */
+u8 Square(u8 x) { return u8(x * x / 127 ? x * x / 127 : x); }
+
+/* The sample set's velocity curve (its low nibble); velocity 0 counts as 1. */
+u8 VelocityCurve(u8 vel, u8 curve) {
+    const u8 v = vel ? vel : 1;
+    // 6..9 repeat 0..3, 11..15 are the identity; shortcut: 10 (past the original's table) is 4 here
+    switch ((curve & 0xF) > 10 ? 0 : (curve & 0xF) % 6) {
+    case 1: return u8(0x80 - v);
+    case 2: return Square(v);
+    case 3: return u8(0x80 - Square(v));
+    case 4: return u8(0x80 - Square(u8(0x80 - v)));
+    case 5: return Square(u8(0x80 - v));
+    default: return v;
+    }
+}
+
 /* §8.5, in its libsd order. */
 void KeyOn(Voice* v) {
     const Channel& ch = *v->ch;
     const u32 core = v->core, vn = v->vn, sm = v->smpl;
     const u32 product = IopU8(v->prog + prog::kVolume) * IopU8(v->split + split::kVolume) *
-                        IopU8(sm + smpl::kVolume) * u32(v->vel);
+                        IopU8(sm + smpl::kVolume) * u32(VelocityCurve(v->vel, v->vel_curve));
     v->note_vol = u16(s32(product) / 16384);
     const s32 key_follow = ((v->key - IopU8(v->split + split::kPanCentreKey)) * S8(v->split + split::kPanKeyFollow) +
                             (v->key - IopU8(v->prog + prog::kPanCentreKey)) * S8(v->prog + prog::kPanKeyFollow)) /
@@ -424,7 +456,7 @@ void PortaInit(Voice* v) {
 }
 
 /* §8.4: a voice for every split and sample the key and velocity select. */
-void NoteOn(u32 port_index, Channel& ch, u8 key, u8 vel, u8 id) {
+void NoteOn(u32 port_index, Channel& ch, u8 key, u8 vel, u8 id, const SeTag& se = {}) {
     Port& port = ports[port_index];
     const u32 program = ch.prog;
     if (!program) return;
@@ -476,6 +508,8 @@ void NoteOn(u32 port_index, Channel& ch, u8 key, u8 vel, u8 id) {
             v->key = key;
             v->id = id;
             v->vel = vel;
+            v->vel_curve = IopU8(ss + sset::kVelCurve);
+            v->se = se;
             v->bend_ovr = ch.next_bend;
             v->expr_ovr = ch.next_expr;
             v->pan_ovr = ch.next_pan;
@@ -712,6 +746,62 @@ void Parse(u32 port_index, const u8* p, const u8* end) {
     }
 }
 
+/* An SE note-on: program `prog` of bank slot `slot`, on channel 0, whose
+   program it becomes (as the original's does); `pan` 0x80 is the channel's. */
+void SeNoteOn(u32 port_index, const SeTag& se, u8 key, u8 vel, u8 pan) {
+    Port& port = ports[port_index];
+    Channel& ch = port.ch[0];
+    const Bank* be = se.slot < 8 ? &port.bank[se.slot] : nullptr;  // slots 8..15: Load refuses them
+    if (!be || !be->prog || se.prog > MaxIndex(be->prog)) return;
+    const u32 offset = Offset(be->prog, se.prog);
+    if (offset == 0xFFFFFFFF || !IopU8(be->prog + offset + prog::kSplitCount)) return;
+    ch.prog = be->prog + offset;
+    ch.bank_entry = be;
+    ch.next_pan = pan;
+    NoteOn(port_index, ch, key, vel, 0xFF, se);
+    ch.next_pan = 0xFF;  // (F9 isn't parsed in SE mode: pan is the only one-shot)
+}
+
+/* An SE note-off: the held voices of that slot, program, key and id (0xFF:
+   any) are released; the damper doesn't apply. */
+void SeNoteOff(u32 port_index, const SeTag& se, u8 key) {
+    Channel& ch = ports[port_index].ch[0];
+    for (size_t i = ch.a.v.size(); i-- > 0;) {
+        Voice* v = ch.a.v[i];
+        if ((se.id != 0xFF && v->se.id != se.id) || v->se.slot != se.slot || v->se.prog != se.prog || v->key != key)
+            continue;
+        Unlink(v->ch_list, v);
+        v->flags &= ~(kHeld | kDamped);
+        Release(ch, v);
+    }
+}
+
+/* An SE-mode port's stream (MODHSYN's SE parser): records of FE, a flag, a
+   32-bit id, a status (the channel in its low nibble), then for 90 (note on)
+   and A0 (note on, or off at velocity 0): program, key, velocity, the pan if
+   the flag is set, and a 14-bit raw pitch. Bytes before an FE are skipped,
+   MIDI included. */
+void ParseSe(u32 port_index, const u8* p, const u8* end) {
+    while (p < end) {
+        if (*p++ != 0xFE) continue;
+        if (p >= end) return;
+        const u32 n = p[0] ? 6 : 5;
+        if (u32(end - p) < 6 + n) return;  // a record cut short ends the stream
+        const u8 status = p[5], *d = p + 6;
+        SeTag se;
+        std::memcpy(&se.id, p + 1, 4);
+        se.slot = status & 0xF;
+        p = d;
+        // shortcut: B0 (SE controls) and C0 (SE system) records are skipped to the next FE; AC3 sends neither, port them if a game does.
+        if (status >> 4 != 9 && status >> 4 != 0xA) continue;
+        se.prog = d[0];
+        se.pitch = u16(d[n - 2] | d[n - 1] << 7);
+        if (status >> 4 == 0xA && !d[2]) SeNoteOff(port_index, se, d[1]);
+        else SeNoteOn(port_index, se, d[1], d[2], n == 6 ? d[3] : 0x80);
+        p = d + n;
+    }
+}
+
 /* Stolen voices whose old note has faded below 1000 key on now. */
 u32 StartPendingVoices() {
     koff[0] = koff[1] = 0;
@@ -821,12 +911,29 @@ void Tick() {
     for (u32 p = 0; p < kPorts; p++) {
         if (const u32 n = streams[p].size) {
             streams[p].size = 0;
-            Parse(p, streams[p].data, streams[p].data + n);
+            (ports[p].se ? ParseSe : Parse)(p, streams[p].data, streams[p].data + n);
         }
     }
     const u32 waiting = StartPendingVoices(), updated = UpdateVoices();
     std::memcpy(status, &waiting, 4);
     std::memcpy(status + 4, &updated, 4);
+}
+
+int SetSeMode(u32 port, bool se) {
+    if (port >= kPorts) return -1;
+    ports[port].se = se;
+    if (se) ports[port].prio = 0;
+    return 0;
+}
+
+int SeVoices(u32 port, u32 id, u8 out[48]) {
+    if (port >= kPorts || !ports[port].se) return -1;
+    int n = 0;
+    const Channel& ch = ports[port].ch[0];
+    for (const List* list : {&ch.a, &ch.b, &ch.c})
+        for (const Voice* v : list->v)
+            if (v->se.id == id && n < 48) out[n++] = u8(v->core * 24 + v->vn);
+    return n;
 }
 
 int AllNoteOff(u32 port) {

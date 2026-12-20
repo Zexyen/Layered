@@ -46,7 +46,10 @@ u16 rel_tempo[kPlayers] = {0x100, 0x100, 0x100, 0x100};
 u16 core1_volume = 0x3FFF;      // core 1's master volume (0x30)
 u16 out_stereo = 1;             // 0 mono
 bool owns_ads = true;           // FSIOPSND streams ADS itself; Silent Line's FSSDSYTH leaves it to FSSDADS
-u8 se_table[0x100];             // AC3's SE voice tables (0x81110, 0x81180): nothing fills them, see 0x1160
+u8 se_table[0x100];             // AC3's 0x1100 voice table (0x81110): nothing fills it
+u8 se_voices[0x100];            // 0x1170's answer, the voice numbers 0x81180 returns
+Surround surround[127];         // SE voice volumes the EE set since the last tick (gSurroundInfo)
+u32 surround_count = 0;
 
 void SetBgm(u32 player, u8 state) { bgm_state[player] = u8((bgm_state[player] & 0xF0) | state); }
 
@@ -234,6 +237,13 @@ void SeFlush() {  // 0x1080 (§11): the EE's records into the synth's streams, f
         const u32 port = IopU8(p + 1), size = IopU8(p + 2);
         const u8* bytes = Iop(p + 3, size);
         if (IopU8(p) != 0xFF || port >= kPorts || !bytes || !syn::StreamAppend(port, bytes, size)) break;
+        static const bool log = std::getenv("LAYERED_SOUND_LOG") != nullptr;
+        if (log) {
+            std::fprintf(stderr, "[sound] SE port %u at %llu us:", unsigned(port),
+                         static_cast<unsigned long long>(ps2host::iop::NowUs()));
+            for (u32 i = 0; i < size; ++i) std::fprintf(stderr, " %02X", bytes[i]);
+            std::fprintf(stderr, "\n");
+        }
         p += 3 + size;
     }
     if (u8* word = Iop(se_buffer, 4)) std::memset(word, 0, 4);
@@ -296,13 +306,19 @@ s32 Call(u32 procedure, const std::vector<u8>& data) {
     case 0x1130: mixer::SetRawParam(u16(w(1) | w(2) << 1 | 0x100), u16(w(3))); return 0;
     case 0x1140: return mixer::GetRawParam(u16(w(1) | w(2) << 1));
     case 0x1150: return mixer::GetRawParam(u16(w(1) | w(2) << 1 | 0x100));
-    case 0x1160:  // fsSnd_SetCslSeStream: the port takes MODSEIN's SE sequences instead of MIDI
-        // shortcut: no SE-sequence (SESQ) parser in syn, so such a port stays a MIDI port; implement when a game sends SESQ.
-        std::fprintf(stderr, "[sound] FSIOPSND: port %u to SE-sequence input (not supported)\n", unsigned(w(1)));
+    // fsSnd_SetCslSeStream(port, MODSEIN context): the port takes SE messages instead of MIDI (the
+    // surround setting's ports 4 and 6); sceHSyn_SESetMaxVoices(0) after it is the default.
+    case 0x1160: return w(1) < kPorts ? syn::SetSeMode(w(1), true) : -1;
+    case 0x1170: return syn::SeVoices(w(1), w(2) + 0x10000000u, se_voices);  // the EE's SE ids are 0x10000000 + n
+    case 0x11B0:  // one SE id's voice volumes for the next tick
+        if (Surround* s = NextSurround()) *s = {w(2) + 0x10000000u, u16(w(3)), u16(w(4))};
         return 0;
-    case 0x1170: return 0;  // sceHSyn_SERetrieveVoiceNumberByID: SE-sequence voices, none (0x1160)
-    case 0x11B0: return 0;  // a surround volume for the tick (atick_SetSurroundVol): stereo output only
-    case 0x411C0: return 0;  // fsSnd_Get_EEVolPack: the same, packed
+    case 0x411C0: {  // fsSnd_Get_EEVolPack: the request is s16 left[15], right[15], then ids base * 15 + i, i < count
+        auto half = [&](u32 offset) { return offset + 2 <= data.size() ? u16(data[offset] | data[offset + 1] << 8) : u16(0); };
+        for (s32 i = 0; i < s16(half(0x3E)) && i < 15; ++i)
+            if (Surround* s = NextSurround()) *s = {0x10000000u + u32(s16(half(0x3C)) * 15 + i), half(2 * i), half(0x1E + 2 * i)};
+        return 0;
+    }
     case 0x2010: return p < kPlayers && (bgm_state[p] & 0xF) > 1;
     case 0x2000: case 0x2030: case 0x2040: case 0x2050: case 0x2060: case 0x2070: case 0x2080: break;  // below
     case 0x3020: return ads::Start(w(1), w(2));
@@ -400,8 +416,8 @@ std::vector<u8> Rpc(u32 procedure, const std::vector<u8>& data) {
         syn::GetChStat(Arg(data, 1), reply.data());
         return reply;
     }
-    if ((procedure & 0xFFFF0) == 0x81110 || (procedure & 0xFFFF0) == 0x81180)
-        return std::vector<u8>(se_table, se_table + sizeof se_table);
+    if ((procedure & 0xFFFF0) == 0x81110) return std::vector<u8>(se_table, se_table + sizeof se_table);
+    if ((procedure & 0xFFFF0) == 0x81180) return std::vector<u8>(se_voices, se_voices + sizeof se_voices);
     if ((procedure & 0xFFFF0) == 0x81020) {
         // The voice status, and the 8 bytes after it in the original's memory
         // (its manager's first word, 2, and a pointer). The EE never reads it.
@@ -434,7 +450,20 @@ void Tick() {
             if (loop_request[p] >= 2) --loop_request[p];
         }
     }
+    // atick_SetSurroundVol: the EE's volumes onto the voices of each SE id, VOLL and VOLR at once.
+    for (u32 i = 0; i < surround_count; ++i)
+        for (u32 port = 0; port < kPorts; ++port) {
+            u8 voices[48];
+            for (s32 k = 0, n = syn::SeVoices(port, surround[i].id, voices); k < n; ++k) {
+                const u32 entry = voices[k] / 24 | (voices[k] % 24) << 1;
+                mixer::SetRawParam(entry, surround[i].left);
+                mixer::SetRawParam(entry | 0x100, surround[i].right);
+            }
+        }
+    surround_count = 0;
 }
+
+Surround* NextSurround() { return surround_count < 127 ? &surround[surround_count++] : nullptr; }
 
 u32 ChannelMessage(u32 player, u32 message) {
     // Pan (CC 10, any channel) to 63 when the output or this BGM is mono.
