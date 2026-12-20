@@ -10,7 +10,7 @@
  *               arguments from the request's word 0 instead of word 1.
  *   5 FSSDADS   FSIOPSND's ADS stream (adsSetupWithLsn and the rest), which
  *               answers 1 for success where FSIOPSND answered 0.
- *   3 FSSDEVAG  VAG streaming fed by the EE (ACIOPSS's acvag in AC3).
+ *   3 FSSDEVAG  the mission radio voices, vag.cpp's (ACIOPSS's acvag in AC3).
  * Every answer is a 16-byte reply, the result in word 0 (0 when the original
  * stores none), or the table a procedure returns.
  *
@@ -40,6 +40,7 @@ bool log_calls = false;
 bool synth_up = false;  // synthInit runs once: 1 the first time, 0 after (FSSDSYTH 0x2624)
 u32 se_buffer = 0;      // FSIOPSND's SE records, which FSSDSYTH hands out by 0x11D00 instead of init's reply
 u16 ads_master = 0x3FFF;  // FSSDADS's core 1 master volume (0x50000), apart from the synth's
+constexpr u32 kVagRecord = 0x01EEEE50;  // the EE's record of its FSSDEVAG clip (EE 0x30AAC8 fills it)
 
 // FSSDSYTH's request with the EE-buffer word FSIOPSND's requests start with.
 std::vector<u8> Shifted(const std::vector<u8>& data) {
@@ -147,6 +148,22 @@ std::vector<u8> Ads(u32 p, const std::vector<u8>& data) {
     return Reply(0xFFFFFFFF);
 }
 
+std::vector<u8> Evag(u32 p, const std::vector<u8>& data) {
+    namespace vag = sound::vag;
+    const auto ok = [](bool done) { return Reply(done ? 1 : 0); };
+    switch (p & 0x0FFF0000) {  // SetCoreVoice, SetSpu2Addr, TransFinish and Volume store no result
+    case 0x10000: vag::Init(kVagRecord); return Reply(1);
+    case 0x2000000: return ok(vag::Setup(Arg(data, 1), Arg(data, 2)));  // (IOP buffer, size, rate, half)
+    case 0x2010000: return ok(vag::Start());
+    case 0x2020000: case 0x2030000: case 0x2050000: return Reply(0);
+    case 0x2060000: return ok(vag::Close());
+    case 0x2070000: return Reply(vag::Status());
+    case 0x2080000: vag::Volume(u16(Arg(data, 0)), u16(Arg(data, 1))); return Reply(0);
+    case 0x2090000: return ok(vag::Pause());
+    }
+    return Reply(0xFFFFFFFF);
+}
+
 std::vector<u8> FssdRpc(u32 procedure, const std::vector<u8>& data) {
     ps2host::iop::SoundCatchUp();
     if (log_calls)
@@ -166,7 +183,7 @@ std::vector<u8> FssdRpc(u32 procedure, const std::vector<u8>& data) {
             }
             return Reply(0);
         }
-        case 0x20000: return Reply(0);  // binds the EE's 0x102A server for FSSDEVAG's callbacks: none here
+        case 0x20000: return Reply(0);  // binds the EE's 0x102A server for FSSDEVAG's reads: vag.cpp reads EE RAM itself
         // shortcut: QueryMaxFreeMemSize's answer is a constant, not the IOP heap's; ask the VM if a caller relies on it.
         case 0x30000: return Reply(0x100000);
         case 0x40000: {  // SetMasterVolume(core, left, right)
@@ -177,10 +194,7 @@ std::vector<u8> FssdRpc(u32 procedure, const std::vector<u8>& data) {
         return Reply(0xFFFFFFFF);
     case 4: return Synth(p, data);
     case 5: return Ads(p, data);
-    case 3:
-        // shortcut: FSSDEVAG (EE-fed VAG voice streams) answers 0 and plays nothing; port acvag/vag when a mission needs it.
-        if (log_calls) std::fprintf(stderr, "[sound] FSSDEVAG 0x%X (not played)\n", unsigned(p));
-        return Reply(0);
+    case 3: return Evag(p, data);
     }
     return Reply(0);  // a plugin slot nothing registered: FSSD skips the call, word 0 stays 0
 }

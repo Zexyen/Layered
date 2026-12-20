@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -182,6 +184,10 @@ void Mix(s32* dry_l, s32* dry_r, u32 frames) {
 
 std::vector<u8> Rpc(u32 procedure, const std::vector<u8>& data) {
     ps2host::iop::SoundCatchUp();
+    static const bool log = std::getenv("LAYERED_SOUND_LOG") != nullptr;
+    if (log)
+        std::fprintf(stderr, "[sound] FSIOPAPM 0x%X %08X %08X\n", unsigned(procedure), unsigned(ReadLe32(data, 0)),
+                     unsigned(ReadLe32(data, 4)));
     const u32 cmd = procedure & 0xFFF0u;
     u32 ret = 0;
 

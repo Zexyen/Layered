@@ -181,12 +181,56 @@ adapters:
   nibble picks the plugin: FSSDSYTH 4 (FSIOPSND's procedures shifted left 4),
   FSSDADS 5 (1 success, 0 failure), FSSDEVAG 3.
 
+**Radio voices** (`port/sound/vag.cpp`): the mission briefing and in-mission
+radio voices are ACIOPSS's `acvag` in AC3 and FSSDEVAG in Silent Line, the
+same module built twice (AC3 answers -1 for failure, Silent Line 0). The clip
+is a headerless VAG body the EE holds in its own RAM, clips back to back; the
+module plays it on core 1 voice 23 from a two-half ring in SPU RAM
+(`0x1E0000`), pitch `rate * 4096 / 48000`, ADSR `0x80FF`/`0xDFE0`, no reverb.
+
+| AC3 `0x3000` | SL `0x101A` | what it does |
+|---|---|---|
+| `0x0` (with acads) | `0x30010000` | vagInit: idle, core 1 voice 23, volume 0 (SL answers 1) |
+| `0x30` | `0x20000` (FSSD's) | binds the EE's server: AC3 `0x3010`, SL `0x102A` |
+| `0x2000` | `0x32000000` | Setup(IOP buffer, size, rate, half): reads the first two halves, status `0x4002`; 1, or failure while busy |
+| `0x2010` | `0x32010000` | Start: from 3 or 6, keys the voice on |
+| `0x2020`/`0x2030` | `0x32020000`/`0x32030000` | SetCoreVoice / SetSpu2Addr |
+| `0x2050` | `0x32050000` | TransFinish: the EE's DMA of a half is done |
+| `0x2060` | `0x32060000` | Close |
+| `0x2070` | `0x32070000` | GetStatus |
+| `0x2080` | `0x32080000` | Volume(left, right): the voice's VOLL/VOLR at once |
+| `0x2090` | `0x32090000` | Pause: volume 0, key off, status 6 |
+
+The IOP pulls the clip: for each half it calls the EE's server (AC3 procedure
+`0x2040`, SL plugin 3's `0x2040000`) with (read position, size); the EE copies
+that much from its record's clip address (word +8 of AC3's `0x623570`, SL's
+`0x1EEEE50`) into the IOP buffer by SIF DMA and, when its per-frame tick sees
+the DMA done, sends TransFinish. The EE's tick polls GetStatus every frame:
+3 (the first two halves are in SPU RAM) -> Start; 8 -> Close. The module sets
+8 at the IRQ it arms last, when the voice reaches the clip's second to last
+block. In between the status is 4/5/7 (`0x4000` while a read is out) or `0xA`
+(waiting for the next half's IRQ). With Setup failing (the old stub answered
+0) the EE closed every clip at once: no voices.
+
+Native, Setup decodes the whole clip from the EE record's address (the host
+has no IOP-to-EE RPC, and the EE holds the clip before Setup), and `vag::Mix`
+plays it into core 1's dry mix beside FSIOPAPM, through core 1's main volume.
+Status 3 at once, `0xA` while playing, 8 at the second to last block. The
+game's own volume (its voice setting scaled into Volume) applies as VOLL/VOLR.
+In the first missions every clip plays out at its own length (AC3 10 clips,
+SL 7, the briefing ones cut by the script's Cross presses as the game's
+skip), the mix gains exactly the clip decoded from EE RAM (correlation
+> 0.999), nothing else in the audio changes, the frames stay identical, and
+the same holds at `PS2HOST_FRAME_RATE=120`. AC3's mission briefings (Defend
+the Arena, from a save) are acvag clips too; no AC3 run here calls FSIOPAPM
+(its `0x1234` bind, EE `0x2D2368`, has no direct caller).
+
 Title BGM matches the disc's ADS decode (SNR ~20 dB) in both games, AC3 native
 matches the IOP VM path, and menu SE plays. Not done yet: SE-sequence ports
-(`0x1160` / `0x11600`), the EE-fed VAG streamers (ACIOPSS `acvag`,
-FSSDEVAG), surround volume procedures, and an in-game check of ACIOPSS
-streams and FSIOPAPM briefing voices. `layered_sound_tests` holds the core's
-tests (native against SPU2 parity).
+(`0x1160` / `0x11600`), surround volume procedures, and an in-game check of
+ACIOPSS's ADS streams. `LAYERED_SOUND_LOG=1` logs
+every call (and the radio clips with their times). `layered_sound_tests`
+holds the core's tests (native against SPU2 parity, the radio voice stream).
 
 ## High FPS
 

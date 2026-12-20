@@ -11,6 +11,8 @@
  * while a refill is read), 6 paused, 8 ended. Here it is ads.cpp's channel on
  * the same core, set up at once.
  *
+ * Its acvag (0x2000..0x2090) is the mission radio voices, vag.cpp's.
+ *
  * LAYERED_SOUND_VM=1 runs the original IOP modules in the interpreter
  * instead, with ACIOPSS a stub (it needs cdvdman#37 sceCdCallback).
  */
@@ -38,6 +40,8 @@ using sound::Reply;
 // shortcut: FSIOPSND's init (0x10, ads::Reset) still drops an ACIOPSS stream; give ads.cpp per-owner state if in-game music cuts out after one.
 bool owned[2] = {};
 
+constexpr u32 kVagRecord = 0x00623570;  // the EE's record of its acvag clip (EE 0x139860 fills it)
+
 u32 AdsStatus(u32 ch) {
     switch (sound::ads::State(ch)) {
     case 0: return 0;
@@ -64,8 +68,9 @@ std::vector<u8> AciopssRpc(u32 procedure, const std::vector<u8>& data) {
             owned[c] = false;
             if (!ads::State(c)) ads::Volume(c, 0x7FFF, 0x7FFF);  // (not a stream FSIOPSND is playing)
         }
+        sound::vag::Init(kVagRecord);
         return Reply(0);
-    case 0x30: return Reply(0);  // binds the EE's server for the VAG kicks: none here
+    case 0x30: return Reply(0);  // binds the EE's server 0x3010 for acvag's reads: vag.cpp reads EE RAM itself
     // shortcut: QueryMaxFreeMemSize's answer is a constant, not the IOP heap's; ask the VM if a caller relies on it.
     case 0x20: return Reply(0x100000);
     case 0x1000: {  // acadsFunc_Setup(ch, lsn, ring, size)
@@ -89,7 +94,16 @@ std::vector<u8> AciopssRpc(u32 procedure, const std::vector<u8>& data) {
         sound::mixer::SetCoreMix(ch, (ch ? 0xFCC : 0xFC0) | (w2 ? 0x30 : 0));
         return Reply(0);
     }
-    // shortcut: acvag (0x2000..0x2090, VAG voices the EE feeds through its own server) answers 0 and plays nothing.
+    namespace vag = sound::vag;
+    const auto ok = [](bool done) { return Reply(done ? 1 : 0xFFFFFFFF); };
+    switch (procedure & 0xFFFF0) {  // acvag; SetCoreVoice, SetSpu2Addr, TransFinish and Volume store no result
+    case 0x2000: return ok(vag::Setup(w2, w3));  // (IOP buffer, size, rate, half)
+    case 0x2010: return ok(vag::Start());
+    case 0x2060: return ok(vag::Close());
+    case 0x2070: return Reply(vag::Status());
+    case 0x2080: vag::Volume(u16(w1), u16(w2)); return Reply(0);
+    case 0x2090: return ok(vag::Pause());
+    }
     return Reply(0);
 }
 
