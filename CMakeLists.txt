@@ -99,6 +99,7 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/mixer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/spatial.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/affogato_ui.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/prompts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/settings_panel.cpp
     ${LAYERED_LAUNCHER_FONTS_INC}
     ${LAYERED_LAUNCHER_ART_INC}
@@ -200,3 +201,10 @@ add_executable(layered_high_fps_tests EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_LIST_DIR}/port/high_fps.cpp ${CMAKE_CURRENT_LIST_DIR}/port/test_high_fps.cpp)
 target_include_directories(layered_high_fps_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
 target_link_libraries(layered_high_fps_tests PRIVATE ps2host)
+
+# port/prompts.cpp's dynamic controller prompts:
+#   cmake --build <dir> --target layered_prompts_tests && <dir>/layered_prompts_tests
+add_executable(layered_prompts_tests EXCLUDE_FROM_ALL
+    ${CMAKE_CURRENT_LIST_DIR}/port/prompts.cpp ${CMAKE_CURRENT_LIST_DIR}/port/test_prompts.cpp)
+target_include_directories(layered_prompts_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
+target_link_libraries(layered_prompts_tests PRIVATE ps2host)

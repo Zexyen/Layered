@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "affogato_ui.h"
+#include "prompts.h"
 
 #include "ps2host/disc.h"
 #include "ps2host/platform.h"
@@ -313,8 +314,12 @@ std::array<bool, kNavCount> ReadNav() {
     held[kAccept] = key(VK_RETURN);
     held[kBack] = key(VK_ESCAPE);
     held[kBrowse] = key('B');
+    bool any_kb = false;
+    for (int i = 0; i < kNavCount; ++i) any_kb = any_kb || held[i];
+    if (any_kb) NotifyKeyboardMouseActivity();
     ps2host::HostPadState pad;
     if (focused && ps2host::HostPad(&pad)) {      // (libpad's order: Up 4, Right 5, Down 6, Left 7, Triangle 12...)
+        NotifyControllerActivity(pad);
         auto btn = [&](int bit) { return ((pad.buttons >> bit) & 1u) != 0; };
         held[kUp] = held[kUp] || btn(4) || pad.sticks[3] < 0x40;
         held[kDown] = held[kDown] || btn(6) || pad.sticks[3] > 0xC0;
@@ -606,6 +611,7 @@ private:
 
     void HandleInput(const std::array<bool, kNavCount>& edge, const std::array<bool, kNavCount>& rep, bool has_mouse,
                      float mx, float my, u32 pressed, bool moved) {
+        if (has_mouse && (pressed != 0 || moved)) NotifyKeyboardMouseActivity();
         const bool click = has_mouse && (pressed & 1u) != 0;
         if (has_mouse && click && back_hint_.Contains(mx, my)) {
             if (screen_ == Screen::kSetup) screen_ = Screen::kTitle;
@@ -685,10 +691,18 @@ private:
 
     void DrawFooter(ui::Canvas& cv, float s, bool title) {
         const ui::RectF foot{36.0f * s, 672.0f * s, 1208.0f * s, 30.0f * s};
-        const std::vector<ui::KeyHint> hints = {{"ENTER", title ? "SELECT" : "BROWSE"}, {"B", "BROWSE"},
-                                                {"ESC", title ? "EXIT" : "BACK"}};
-        const std::vector<ui::RectF> rects = ui::DrawKeyHints(cv, foot, title ? hints : std::vector<ui::KeyHint>{
-                                                                                    hints[0], hints[2]}, s);
+        const u8 prompt_style = u8(CurrentPromptStyle());
+        const std::vector<ui::PromptHint> title_hints = {
+            {ui::PromptAction::kSelect, "SELECT"},
+            {ui::PromptAction::kBrowse, "BROWSE"},
+            {ui::PromptAction::kBack, "EXIT"},
+        };
+        const std::vector<ui::PromptHint> setup_hints = {
+            {ui::PromptAction::kSelect, "BROWSE"},
+            {ui::PromptAction::kBack, "BACK"},
+        };
+        const std::vector<ui::RectF> rects =
+            ui::DrawPromptHints(cv, foot, title ? title_hints : setup_hints, prompt_style, s);
         const ui::RectF back = rects.back();
         back_hint_ = {back.x / s, back.y / s, back.w / s, back.h / s};
         ui::DrawTextCenteredV(cv, ui::kRajdhani600, std::max(8, int(std::round(15.0f * s))), 0.6f * s,

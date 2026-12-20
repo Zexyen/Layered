@@ -549,6 +549,149 @@ std::vector<RectF> DrawKeyHints(Canvas& cv, const RectF& foot, const std::vector
     return rects;
 }
 
+namespace {
+
+// PromptStyle numeric values matching layered::PromptStyle (0=PS, 1=Xbox, 2=Switch, 3=Keyboard).
+constexpr u8 kStylePs = 0;
+constexpr u8 kStyleXbox = 1;
+constexpr u8 kStyleSwitch = 2;
+constexpr u8 kStyleKeyboard = 3;
+
+const char* ShoulderLabelForStyle(u8 style, bool right) {
+    switch (style) {
+        case kStyleXbox:     return right ? "RB" : "LB";
+        case kStyleSwitch:   return right ? "R" : "L";
+        case kStyleKeyboard: return right ? "E" : "Q";
+        default:             return right ? "R1" : "L1";
+    }
+}
+
+const char* ActionTextForStyle(u8 style, PromptAction action) {
+    if (style == kStyleKeyboard) {
+        switch (action) {
+            case PromptAction::kSelect:  return "ENTER";
+            case PromptAction::kBack:    return "ESC";
+            case PromptAction::kDefault: return "DEL";
+            case PromptAction::kBrowse:  return "B";
+        }
+    } else if (style == kStyleXbox) {
+        switch (action) {
+            case PromptAction::kSelect:  return "A";
+            case PromptAction::kBack:    return "B";
+            case PromptAction::kDefault:
+            case PromptAction::kBrowse:  return "Y";
+        }
+    } else if (style == kStyleSwitch) {
+        switch (action) {
+            case PromptAction::kSelect:  return "B";
+            case PromptAction::kBack:    return "A";
+            case PromptAction::kDefault:
+            case PromptAction::kBrowse:  return "X";
+        }
+    }
+    return "";
+}
+
+void DrawCircleButton(Canvas& cv, float cx, float cy, float r, Rgba rim, Rgba face, float s) {
+    cv.FillCircleAA(cx, cy, r, face);
+    cv.StrokeCircleAA(cx, cy, r, rim, std::max(1.0f, 1.35f * s));
+}
+
+void DrawPromptActionGlyph(Canvas& cv, const RectF& r, u8 style, PromptAction action, float s) {
+    if (style == kStyleKeyboard) {
+        DrawKeycapPill(cv, r, ActionTextForStyle(style, action), s);
+        return;
+    }
+
+    const float cx = r.x + r.w * 0.5f;
+    const float cy = r.y + r.h * 0.5f;
+    const float rad = std::min(r.w, r.h) * 0.48f;
+    const float thick = std::max(1.2f, 1.8f * s);
+
+    if (style == kStyleXbox) {
+        Rgba col{92, 224, 96, 255};
+        if (action == PromptAction::kBack) col = {248, 92, 92, 255};
+        else if (action == PromptAction::kDefault || action == PromptAction::kBrowse) col = {248, 214, 72, 255};
+        DrawCircleButton(cv, cx, cy, rad, WithAlpha(col, 210), {22, 34, 30, 240}, s);
+        DrawTextCentered(cv, kOrbitron700, std::max(9, int(std::round(11.5f * s))), 0.0f,
+                         ActionTextForStyle(style, action), r.x, r.y, r.w, r.h, col);
+        return;
+    }
+
+    if (style == kStyleSwitch) {
+        DrawCircleButton(cv, cx, cy, rad, {210, 224, 232, 220}, {24, 36, 32, 240}, s);
+        DrawTextCentered(cv, kOrbitron700, std::max(9, int(std::round(11.5f * s))), 0.0f,
+                         ActionTextForStyle(style, action), r.x, r.y, r.w, r.h, kWhite);
+        return;
+    }
+
+    // PlayStation face symbols (Cross, Circle, Triangle).
+    DrawCircleButton(cv, cx, cy, rad, kLine, kGlyphBg, s);
+    const float m = rad * 0.48f;
+    if (action == PromptAction::kSelect) {
+        const Rgba col{126, 178, 255, 255};
+        cv.DrawLineAA(cx - m, cy - m, cx + m, cy + m, col, thick);
+        cv.DrawLineAA(cx + m, cy - m, cx - m, cy + m, col, thick);
+    } else if (action == PromptAction::kBack) {
+        const Rgba col{255, 130, 146, 255};
+        cv.StrokeCircleAA(cx, cy, m, col, thick);
+    } else {
+        const Rgba col{96, 226, 186, 255};
+        const Canvas::Pt tri[3] = {
+            {cx, cy - m * 1.05f},
+            {cx + m * 1.08f, cy + m * 0.85f},
+            {cx - m * 1.08f, cy + m * 0.85f},
+        };
+        cv.StrokePolygon(tri, 3, col, thick);
+    }
+}
+
+}  // namespace
+
+void DrawShoulderGlyph(Canvas& cv, const RectF& r, u8 prompt_style, bool right, float s) {
+    const char* label = ShoulderLabelForStyle(prompt_style, right);
+    if (prompt_style == kStyleKeyboard) {
+        DrawKeycapPill(cv, r, label, s);
+        return;
+    }
+    const float rad = std::min(r.h * 0.38f, 6.0f * s);
+    const Canvas::Pt poly[8] = {
+        {r.x + rad, r.y},             {r.x + r.w - rad, r.y},
+        {r.x + r.w, r.y + rad},       {r.x + r.w, r.y + r.h - rad},
+        {r.x + r.w - rad, r.y + r.h}, {r.x + rad, r.y + r.h},
+        {r.x, r.y + r.h - rad},       {r.x, r.y + rad},
+    };
+    cv.FillPolygon(poly, 8, kGlyphBg);
+    cv.StrokePolygon(poly, 8, kLine, std::max(1.0f, 1.1f * s));
+    DrawTextCentered(cv, kOrbitron700, std::max(8, int(std::round(10.0f * s))), 0.5f * s, label, r.x, r.y, r.w, r.h,
+                     kText);
+}
+
+std::vector<RectF> DrawPromptHints(Canvas& cv, const RectF& foot, const std::vector<PromptHint>& hints,
+                                   u8 prompt_style, float s) {
+    std::vector<RectF> rects(hints.size());
+    const int hint_px = std::max(9, int(std::round(13.0f * s)));
+    const int cap_px = std::max(8, int(std::round(10.0f * s)));
+    const float glyph_h = 22.0f * s;
+    const float label_gap = 8.0f * s;
+    float right = foot.x + foot.w;
+    for (int i = int(hints.size()) - 1; i >= 0; --i) {
+        const PromptHint& h = hints[std::size_t(i)];
+        const float gw =
+            prompt_style == kStyleKeyboard
+                ? std::max(28.0f * s, MeasureText(kOrbitron700, cap_px, 0.5f * s, ActionTextForStyle(prompt_style, h.action)) +
+                                          14.0f * s)
+                : glyph_h;
+        const float lw = MeasureText(kOrbitron700, hint_px, 1.4f * s, h.label);
+        const float x = right - (gw + label_gap + lw);
+        rects[std::size_t(i)] = {x, foot.y, gw + label_gap + lw, foot.h};
+        DrawPromptActionGlyph(cv, {x, foot.y + (foot.h - glyph_h) * 0.5f, gw, glyph_h}, prompt_style, h.action, s);
+        DrawTextCenteredV(cv, kOrbitron700, hint_px, 1.4f * s, h.label, x + gw + label_gap, foot.y, foot.h, kIce);
+        right = x - 22.0f * s;
+    }
+    return rects;
+}
+
 bool WriteBmp(const std::string& path, const std::vector<u32>& pixels, u32 w, u32 h) {
     std::FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;

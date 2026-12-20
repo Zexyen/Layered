@@ -1,5 +1,6 @@
 #include "common_overrides.h"
 
+#include "prompts.h"
 #include "ps2host/run.h"
 #include "ps2host/settings.h"
 #include "ps2host/texture_pack.h"
@@ -20,6 +21,9 @@ void RegisterCommonOverrides() {
 
     // Built-in HD texture upscaler (4x/2x with mipmaps and AF).
     ps2host::texture_pack::SetUpscaleAvailable(true);
+
+    // Dynamic controller button prompts (PlayStation / Xbox / Switch / KBM).
+    RegisterPromptOverrides();
 }
 
 }  // namespace layered

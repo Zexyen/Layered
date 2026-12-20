@@ -161,7 +161,7 @@ class Validation(unittest.TestCase):
 
     def test_catalog_has_only_what_layered_reads(self):
         titles = [t["title"] for t in self.catalog["tabs"]]
-        self.assertEqual(titles, ["DISPLAY", "GRAPHICS", "AUDIO", "KEYBOARD", "SYSTEM"])
+        self.assertEqual(titles, ["DISPLAY", "GRAPHICS", "AUDIO", "CONTROLS", "KEYBOARD", "SYSTEM"])
         for tab in self.catalog["tabs"]:
             for row in tab["rows"]:
                 if row["kind"] == "choice":
@@ -171,8 +171,9 @@ class Validation(unittest.TestCase):
                     self.assertTrue(row["key"].startswith("bind.keyboard.game."), row["key"])
                     self.assertTrue(row["default"] == "NONE" or row["default"] in self.catalog["key_names"].values())
         rows = affogato.catalog_rows(self.catalog)
+        self.assertIn("button_prompts", rows)
         for dropped in ("native_renderer", "hud_layout", "menu_layout", "hd_fonts", "audio_mode", "controller_layout",
-                        "mouse_look", "button_prompts", "update_check", "ac2_save_dir", "bind.keyboard.play.up",
+                        "mouse_look", "update_check", "ac2_save_dir", "bind.keyboard.play.up",
                         "renderer", "vu_fast"):
             self.assertNotIn(dropped, rows)
         for key in rows:        # (no setting names an AC2-only option or the other port)
