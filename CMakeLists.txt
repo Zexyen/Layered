@@ -81,6 +81,7 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/common_overrides.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/launcher.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/fmv.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/high_fps.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/fs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/ads.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/apm.cpp
@@ -110,7 +111,8 @@ set(LAYERED_GEN_SOURCES "")
 if(LAYERED_INCLUDE_AC3)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_overrides.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_fmv.cpp
-                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_sound.cpp)
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_sound.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_high_fps.cpp)
     file(GLOB LAYERED_AC3_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3/*.cpp")
     if(NOT LAYERED_AC3_GEN)
         message(FATAL_ERROR
@@ -123,7 +125,8 @@ endif()
 if(LAYERED_INCLUDE_AC3SL)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_overrides.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_fmv.cpp
-                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_sound.cpp)
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_sound.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_high_fps.cpp)
     file(GLOB LAYERED_AC3SL_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3sl/*.cpp")
     if(NOT LAYERED_AC3SL_GEN)
         message(FATAL_ERROR
@@ -178,3 +181,10 @@ add_executable(layered_sound_tests EXCLUDE_FROM_ALL ${LAYERED_SOUND_SOURCES}
 target_include_directories(layered_sound_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/engine/host/src)
 target_link_libraries(layered_sound_tests PRIVATE ps2host steamaudio_headers)
 ps2_copy_steam_audio_runtime(layered_sound_tests)
+
+# port/high_fps.cpp's blending and camera cuts:
+#   cmake --build <dir> --target layered_high_fps_tests && <dir>/layered_high_fps_tests
+add_executable(layered_high_fps_tests EXCLUDE_FROM_ALL
+    ${CMAKE_CURRENT_LIST_DIR}/port/high_fps.cpp ${CMAKE_CURRENT_LIST_DIR}/port/test_high_fps.cpp)
+target_include_directories(layered_high_fps_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
+target_link_libraries(layered_high_fps_tests PRIVATE ps2host)
