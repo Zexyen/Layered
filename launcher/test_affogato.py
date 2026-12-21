@@ -174,6 +174,15 @@ class Validation(unittest.TestCase):
                     self.assertTrue(row["default"] == "NONE" or row["default"] in self.catalog["key_names"].values())
         rows = affogato.catalog_rows(self.catalog)
         self.assertIn("button_prompts", rows)
+        # The purge keys (port/purge.cpp): unbound by default, a purge being for good in a mission.
+        for key in ("purge_weapon", "purge_left_arm", "purge_extension"):
+            self.assertEqual(rows["bind.keyboard.game." + key]["default"], "NONE")
+            affogato.validate(self.catalog, "bind.keyboard.game." + key, "R")
+            self.bad("bind.keyboard.game." + key, "F9")
+        keyboard = [r for t in self.catalog["tabs"] if t["id"] == "keyboard" for r in t["rows"]]
+        bound = [r["default"] for r in keyboard if r["default"] != "NONE"]
+        self.assertEqual(len(bound), len(set(bound)))     # (no two inputs on one default key)
+        self.assertNotIn("limiter", json.dumps(self.catalog).lower())   # (AC2's, not AC3's or Silent Line's)
         for dropped in ("native_renderer", "hud_layout", "menu_layout", "hd_fonts", "controller_layout",
                         "mouse_look", "update_check", "ac2_save_dir", "bind.keyboard.play.up",
                         "renderer", "vu_fast"):

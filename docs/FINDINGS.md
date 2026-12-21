@@ -377,3 +377,27 @@ projectiles outside the bones / pool step at 60; sceGsSyncV's poll is not an
 idle loop (`AddIdleLoop` moved virtual time's blanks and changed the 60 runs).
 The VP half is a projection: its w column has to be blended with the rest
 (kept from the step, AC3's pictures between steps came out zoomed out).
+
+## Keyboard purge bindings
+
+`port/purge.cpp` provides three optional, keyboard-only one-key purge bindings
+(`bind.keyboard.game.purge_weapon`, `bind.keyboard.game.purge_left_arm`,
+`bind.keyboard.game.purge_extension`, all `NONE` by default so nothing purges
+unintentionally). Each holds the game's fixed shoulder chord (`L1 + R1 + L2 + R2`,
+`0x0F00`) plus the live button mask from player 1's Key Assign table for 6 pad
+reads (so a 1-frame tap still registers cleanly even at 144 fps, while a held key
+only triggers once on the button's press edge):
+
+- Action `4` (Weapon change, default `Triangle`): right arm / back / inside weapon
+- Action `7` (default `Circle`): left arm part
+- Action `13` (default `L3`): extension
+
+| Role | AC3 (`SLUS_204.35`) | Silent Line (`SLUS_206.44`) |
+| --- | --- | --- |
+| Player-1 Key Assign table (16 × `u16`) | `0x004F57E0` (`0x004F50A0 + 0x740`) | `0x003409C0` (`0x003402C0 + 0x700`) |
+| Verified purge check disassembly | `0x001746F0` (`+0x75A` action 13, `& 0x0F00`) | `0x0011B240` (`0x0F00`) |
+
+Opening the F9 settings panel clears any pending purge hold counters so binding
+a purge key cannot leak a press back into gameplay when closing the panel.
+Binding a purge key in the F9 panel also clears any other purge row using the
+same key.

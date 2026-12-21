@@ -634,17 +634,17 @@ void EnsureGsChromeCaptureHook() {
     }
 }
 
-u16 PromptPadHook() {
-    EnsureGsChromeCaptureHook();
-    UpdateButtonPrompts(ps2host::bindings::GameKeys());
-    return 0;
-}
-
 void PromptControllerFilter(ps2host::HostPadState* pad) {
     if (pad) NotifyControllerActivity(*pad);
 }
 
 }  // namespace
+
+u16 PromptPadHook() {
+    EnsureGsChromeCaptureHook();
+    UpdateButtonPrompts(ps2host::bindings::GameKeys());
+    return 0;
+}
 
 PromptMode ParsePromptMode(const std::string& value) {
     const std::string lower = ToLowerAscii(value);
