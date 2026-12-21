@@ -100,6 +100,7 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/spatial.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/affogato_ui.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/prompts.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/purge.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/settings_panel.cpp
     ${LAYERED_LAUNCHER_FONTS_INC}
     ${LAYERED_LAUNCHER_ART_INC}

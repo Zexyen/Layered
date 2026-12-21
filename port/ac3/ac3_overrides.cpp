@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "common_overrides.h"
+#include "purge.h"
 #include "ps2host/host.h"
 #include "ps2host/iop_vm.h"
 #include "ps2host/run.h"
@@ -35,6 +36,9 @@ void RegisterAc3Overrides() {
     RegisterAc3Fmv();
     RegisterAc3Widescreen();
     RegisterAc3HighFps();
+    // The keyboard's purge keys on player 1's Key Assign table (the AC at 0x004F50A0, +0x740).
+    // shortcut: player 1's AC only, give split screen's second AC if a keyboard drives it.
+    RegisterPurgeKeys(0x004F57E0u);
 
     // TODO(layered/ac3): Map SLUS_204.35 addresses for:
     //  - controls (twin-stick / mouse look / Key Assign prompts)
