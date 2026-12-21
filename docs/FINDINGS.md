@@ -459,11 +459,18 @@ F9 PC SETTINGS panel's CONTROLS tab and `recomplauncher.json`):
   local human AC, alive, `cam_mode <= 1`, not replay/i.Link/cutscene) and releases
   automatically in menus, pause, map, F9 settings, F10 HUD editor, or focus loss.
   High-FPS grace frames prevent capture flicker between 60 Hz steps.
+- The 3D overlay pass draws the targeting reticle (lock box) using the previous
+  step's `ViewProj` matrix (`SlotCopy(..., which=1)`, matching the 1-frame-pipelined
+  3D framebuffer) while reading the current step's `ac->yaw` and `ac->pitch`.
+  `OnReticleDraw` subtracts the current step's mouse angular delta for the local
+  AC so the lock box stays aligned with the displayed camera without judder,
+  leaving controller/keyboard turning untouched.
 
 | Role | AC3 (`SLUS_204.35`) | Silent Line (`SLUS_206.44`) |
 | --- | --- | --- |
 | AC input update (live call site) | `0x00167878` (`ra == 0x0026FC60`) | `0x001166E8` (`ra == 0x001A76F8`) |
 | AC pitch update | `0x0016E188` | `0x00118988` |
+| Targeting reticle (lock box) draw / FCS offset | `0x001274B0` (`+0x100`) | `0x002EDB20` (`+0xC0`) |
 | Pause menu / Map screen | `0x002727E8` / `0x0010E3B0` | `0x001AD188` / `0x0019FA78` |
 | AC array (stride) | `0x004F50A0` (`0x2EC0`) | `0x003402C0` (`0x22A0`) |
 | AC Key Assign / cam Y / idle timer | `+0x740` / `+0xCD0` / `+0xD14` | `+0x700` / `+0xC54` / `+0xC5C` |

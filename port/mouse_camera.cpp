@@ -63,6 +63,23 @@ u32 g_live_local_cam_base = 0;
 float g_frame_mouse_dx = 0.0f;
 float g_frame_mouse_dy = 0.0f;
 
+// Mouse angular delta applied on the most recent live step for the local AC.
+// Both AC3 (F_001274B0) and Silent Line (F_002EDB20) project the targeting
+// reticle (lock box) through the previous step's ViewProj matrix (slot
+// which=1, matching the 1-frame-pipelined 3D framebuffer) while reading the
+// current step's ac->yaw / ac->pitch. Subtracting the step's mouse delta keeps
+// the reticle aligned with the displayed camera (zero judder) while leaving
+// controller/keyboard turning untouched.
+u32 g_step_mouse_ac_base = 0;
+float g_step_mouse_dyaw = 0.0f;
+float g_step_mouse_dpitch = 0.0f;
+
+void ClearStepMouseDelta() {
+    g_step_mouse_ac_base = 0;
+    g_step_mouse_dyaw = 0.0f;
+    g_step_mouse_dpitch = 0.0f;
+}
+
 bool MouseLogEnabled() {
     static const bool on = [] {
         const char* env = std::getenv("LAYERED_MOUSE_LOG");
@@ -124,6 +141,7 @@ void SyncMouseCapture(bool want_capture) {
             g_frame_mouse_dx = 0.0f;
             g_frame_mouse_dy = 0.0f;
             g_wheel_state = MouseWheelState{};
+            ClearStepMouseDelta();
         }
     } else if (allowed && !g_was_focused && focused) {
         g_mouse_warmup_frames = 2;
@@ -301,6 +319,7 @@ void ConfigureMouseCamera(const MouseCameraConfig& config) {
     g_live_local_active = false;
     g_frame_mouse_dx = 0.0f;
     g_frame_mouse_dy = 0.0f;
+    ClearStepMouseDelta();
 
     if (!g_options_registered) {
         g_options_registered = true;
@@ -345,6 +364,7 @@ void ConfigureMouseCamera(const MouseCameraConfig& config) {
 
 void OnPauseMenu(lifted::Context& c, void (*orig)(lifted::Context&)) {
     g_in_pause_menu = true;
+    ClearStepMouseDelta();
     SyncMouseCapture(false);
     orig(c);
     g_in_pause_menu = false;
@@ -352,6 +372,7 @@ void OnPauseMenu(lifted::Context& c, void (*orig)(lifted::Context&)) {
 
 void OnMapScreen(lifted::Context& c, void (*orig)(lifted::Context&)) {
     g_in_map_screen = true;
+    ClearStepMouseDelta();
     SyncMouseCapture(false);
     orig(c);
     g_in_map_screen = false;
@@ -376,6 +397,8 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
         orig(c);
         return;
     }
+
+    ClearStepMouseDelta();
 
     const u64 frame = ps2host::FrameNumber();
     const u32 gs = g_cfg.game_state_base;
@@ -496,6 +519,10 @@ void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
         mem.Write(ac_base + g_cfg.ac_pitch_lock_off, 0u, 4);
     }
     if (delta.dyaw != 0.0f || delta.dpitch != 0.0f) {
+        g_step_mouse_ac_base = ac_base;
+        g_step_mouse_dyaw = delta.dyaw;
+        g_step_mouse_dpitch = delta.dpitch;
+
         const u16 ac_state = u16(mem.Read(ac_base + g_cfg.ac_state_off, 2));
         if (g_cfg.ac_idle_timer_off != 0u && ShouldResetIdleTimer(ac_state)) {
             mem.Write(ac_base + g_cfg.ac_idle_timer_off, 0u, 4);
@@ -541,6 +568,36 @@ void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
             WriteF32(mem, cam_base + g_cfg.cam_prev_target_off + 0x8u, prev_target[2]);
         }
     }
+}
+
+void OnReticleDraw(lifted::Context& c, void (*orig)(lifted::Context&)) {
+    if (!g_configured || g_cfg.ac_fcs_off == 0u ||
+        (g_step_mouse_dyaw == 0.0f && g_step_mouse_dpitch == 0.0f)) {
+        orig(c);
+        return;
+    }
+
+    const u32 fcs_addr = u32(c.r[4]);
+    if (fcs_addr != g_step_mouse_ac_base + g_cfg.ac_fcs_off) {
+        orig(c);
+        return;
+    }
+
+    float pitch = 0.0f;
+    float yaw_plus_pi = 0.0f;
+    std::memcpy(&pitch, &c.f[12], sizeof pitch);
+    std::memcpy(&yaw_plus_pi, &c.f[13], sizeof yaw_plus_pi);
+
+    const float aligned_pitch = pitch - g_step_mouse_dpitch;
+    const float aligned_yaw = WrapAnglePi(yaw_plus_pi - g_step_mouse_dyaw);
+
+    u32 pitch_bits = 0;
+    u32 yaw_bits = 0;
+    std::memcpy(&pitch_bits, &aligned_pitch, sizeof pitch_bits);
+    std::memcpy(&yaw_bits, &aligned_yaw, sizeof yaw_bits);
+    c.f[12] = pitch_bits;
+    c.f[13] = yaw_bits;
+    orig(c);
 }
 
 }  // namespace layered
