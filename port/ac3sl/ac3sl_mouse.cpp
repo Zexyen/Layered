@@ -1,0 +1,55 @@
+// Silent Line: Armored Core (SLUS_206.44): native raw mouse camera & weapon bindings (port/mouse_camera.h).
+
+#include "mouse_camera.h"
+
+#include "ps2host/run.h"
+
+namespace layered_ac3sl {
+void F_001166E8(lifted::Context& c);
+void F_00118988(lifted::Context& c);
+void F_0019FA78(lifted::Context& c);
+void F_001AD188(lifted::Context& c);
+}  // namespace layered_ac3sl
+
+namespace layered {
+namespace {
+
+using namespace layered_ac3sl;
+
+constexpr u32 kGp = 0x005A1FF0u;
+
+void AcInputUpdate(lifted::Context& c) { OnAcInputUpdate(c, F_001166E8); }
+void AcPitchUpdate(lifted::Context& c) { OnAcPitchUpdate(c, F_00118988); }
+void PauseMenu(lifted::Context& c) { OnPauseMenu(c, F_001AD188); }
+void MapScreen(lifted::Context& c) { OnMapScreen(c, F_0019FA78); }
+
+}  // namespace
+
+void RegisterAc3SlMouse() {
+    MouseCameraConfig cfg{};
+    cfg.game_tag = "ac3sl";
+    cfg.ra_live_input = 0x001A76F8u;
+    cfg.ac_array_base = 0x003402C0u;
+    cfg.ac_stride = 0x22A0u;
+    cfg.ac_key_table_off = 0x700u;
+    cfg.ac_cam_y_off = 0xC54u;
+    cfg.ac_idle_timer_off = 0xC5Cu;
+    cfg.pitch_constants_addr = 0x003401E0u;
+    cfg.cam_array_base = 0x0034B280u;
+    cfg.game_state_base = 0x004D1A00u;
+    cfg.gs_loading_off = 0x12u;
+    cfg.gs_game_mode_off = 0x1Bu;
+    cfg.gs_pause_off = 0x20u;
+    cfg.gs_local_player_off = 0x28u;
+    cfg.gs_local_player_bytes = 1u;
+    cfg.gs_replay_off = 0x1Du;
+    cfg.human_count_addr = kGp - 0x4D6Cu;  // 0x0059D284
+
+    ConfigureMouseCamera(cfg);
+    ps2host::Override(0x001166E8u, AcInputUpdate, "SL native mouse capture & mouse weapon bindings");
+    ps2host::Override(0x00118988u, AcPitchUpdate, "SL native raw mouse camera yaw/pitch control");
+    ps2host::Override(0x001AD188u, PauseMenu, "SL pause menu: release mouse capture");
+    ps2host::Override(0x0019FA78u, MapScreen, "SL map overlay: release mouse capture");
+}
+
+}  // namespace layered

@@ -20,6 +20,7 @@ namespace layered {
 void RegisterAc3Sound();  // ac3_sound.cpp
 void RegisterAc3Widescreen();  // ac3_widescreen.cpp
 void RegisterAc3HighFps();  // ac3_high_fps.cpp
+void RegisterAc3Mouse();  // ac3_mouse.cpp
 
 namespace {
 
@@ -36,12 +37,13 @@ void RegisterAc3Overrides() {
     RegisterAc3Fmv();
     RegisterAc3Widescreen();
     RegisterAc3HighFps();
+    RegisterAc3Mouse();
     // The keyboard's purge keys on player 1's Key Assign table (the AC at 0x004F50A0, +0x740).
     // shortcut: player 1's AC only, give split screen's second AC if a keyboard drives it.
     RegisterPurgeKeys(0x004F57E0u);
 
     // TODO(layered/ac3): Map SLUS_204.35 addresses for:
-    //  - controls (twin-stick / mouse look / Key Assign prompts)
+    //  - controls (twin-stick controller layout)
 }
 
 }  // namespace

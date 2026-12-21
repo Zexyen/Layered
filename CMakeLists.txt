@@ -103,6 +103,7 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/mixer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/sound/spatial.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/affogato_ui.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/mouse_camera.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/prompts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/purge.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/settings_panel.cpp
@@ -129,7 +130,8 @@ if(LAYERED_INCLUDE_AC3)
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_fmv.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_widescreen.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_sound.cpp
-                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_high_fps.cpp)
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_high_fps.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3/ac3_mouse.cpp)
     file(GLOB LAYERED_AC3_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3/*.cpp")
     if(NOT LAYERED_AC3_GEN)
         message(FATAL_ERROR
@@ -144,7 +146,8 @@ if(LAYERED_INCLUDE_AC3SL)
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_fmv.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_widescreen.cpp
                                       ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_sound.cpp
-                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_high_fps.cpp)
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_high_fps.cpp
+                                      ${CMAKE_CURRENT_LIST_DIR}/port/ac3sl/ac3sl_mouse.cpp)
     file(GLOB LAYERED_AC3SL_GEN CONFIGURE_DEPENDS "${LAYERED_GENERATED_DIR}/ac3sl/*.cpp")
     if(NOT LAYERED_AC3SL_GEN)
         message(FATAL_ERROR
@@ -213,3 +216,12 @@ add_executable(layered_prompts_tests EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_LIST_DIR}/port/prompts.cpp ${CMAKE_CURRENT_LIST_DIR}/port/test_prompts.cpp)
 target_include_directories(layered_prompts_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
 target_link_libraries(layered_prompts_tests PRIVATE ps2host)
+
+# port/mouse_camera.cpp's native raw mouse camera & weapon bindings:
+#   cmake --build <dir> --target layered_mouse_tests && <dir>/layered_mouse_tests
+add_executable(layered_mouse_tests EXCLUDE_FROM_ALL
+    ${CMAKE_CURRENT_LIST_DIR}/port/mouse_camera.cpp ${CMAKE_CURRENT_LIST_DIR}/port/test_mouse_camera.cpp)
+target_include_directories(layered_mouse_tests PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/port
+    ${CMAKE_CURRENT_LIST_DIR}/engine/host/include
+    ${CMAKE_CURRENT_LIST_DIR}/engine/runtime/include)

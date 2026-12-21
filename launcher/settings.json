@@ -331,6 +331,47 @@
    "title": "CONTROLS",
    "rows": [
     {
+     "key": "mouse_look",
+     "label": "Mouse camera",
+     "kind": "choice",
+     "values": [
+      "on",
+      "off"
+     ],
+     "labels": [
+      "On",
+      "Off"
+     ],
+     "default": "on",
+     "help": "Native raw mouse camera in missions and the arena: moves AC yaw and pitch directly (not emulated), LMB fires, RMB left arm/blade/event, wheel swaps weapon, MMB centers camera. Releases cursor in menus and pause."
+    },
+    {
+     "key": "mouse_sensitivity",
+     "label": "Mouse sensitivity",
+     "kind": "slider",
+     "min": 10,
+     "max": 200,
+     "step": 10,
+     "default": "100",
+     "unit": "%",
+     "help": "Native mouse camera speed (10% to 200%)."
+    },
+    {
+     "key": "invert_mouse_y",
+     "label": "Invert mouse Y",
+     "kind": "choice",
+     "values": [
+      "off",
+      "on"
+     ],
+     "labels": [
+      "Off",
+      "On"
+     ],
+     "default": "off",
+     "help": "With native mouse camera on, moving the mouse up looks down."
+    },
+    {
      "key": "button_prompts",
      "label": "Button prompts",
      "kind": "choice",

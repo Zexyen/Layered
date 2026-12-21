@@ -1,5 +1,6 @@
 #include "purge.h"
 
+#include "mouse_camera.h"
 #include "prompts.h"
 #include "ps2host/bindings.h"
 #include "ps2host/memory.h"
@@ -31,6 +32,7 @@ int g_hold[3] = {};
 
 u16 PadHook() {
     PromptPadHook();
+    MouseCameraFrameTick();
     if (ps2host::PcMenuOpen()) {
         g_hold[0] = g_hold[1] = g_hold[2] = 0;
         return 0;

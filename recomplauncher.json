@@ -529,6 +529,76 @@
       }
     },
     {
+      "id": "mouse_look",
+      "label": "Mouse Camera",
+      "group": "Controls",
+      "help": "Native raw mouse camera in missions and the arena: moves AC yaw and pitch directly, LMB fires, RMB left arm/blade/event, wheel swaps weapon, MMB centers camera.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "mouse_look": "on"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "mouse_look": "off"
+          }
+        }
+      ],
+      "defaults": {
+        "mouse_look": "on"
+      }
+    },
+    {
+      "id": "mouse_sensitivity",
+      "label": "Mouse Sensitivity (%)",
+      "group": "Controls",
+      "help": "Native mouse camera speed (10% to 200%).",
+      "slider": {
+        "key": "mouse_sensitivity",
+        "min": 10,
+        "max": 200,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "mouse_sensitivity": "100",
+        "mouse_look": "on"
+      },
+      "when": {
+        "mouse_look": "on"
+      }
+    },
+    {
+      "id": "invert_mouse_y",
+      "label": "Invert Mouse Y",
+      "group": "Controls",
+      "help": "With native mouse camera on, moving the mouse up looks down.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "invert_mouse_y": "off"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "invert_mouse_y": "on"
+          }
+        }
+      ],
+      "defaults": {
+        "invert_mouse_y": "off",
+        "mouse_look": "on"
+      },
+      "when": {
+        "mouse_look": "on"
+      }
+    },
+    {
       "id": "frame_pacing",
       "label": "Frame Pacing",
       "group": "Advanced",

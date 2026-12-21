@@ -401,3 +401,39 @@ Opening the F9 settings panel clears any pending purge hold counters so binding
 a purge key cannot leak a press back into gameplay when closing the panel.
 Binding a purge key in the F9 panel also clears any other purge row using the
 same key.
+
+## Native mouse camera
+
+`port/mouse_camera.cpp` (configured per title in `port/ac3/ac3_mouse.cpp` and
+`port/ac3sl/ac3sl_mouse.cpp`) provides native raw mouse look and mouse weapon
+bindings (`mouse_look`, `mouse_sensitivity`, `invert_mouse_y`, exposed in the
+F9 PC SETTINGS panel's CONTROLS tab and `recomplauncher.json`):
+
+- Raw relative deltas (`dx`, `dy`) write directly to the local AC's yaw (`+0x64`)
+  and pitch (`+0x30`) right after the digital pitch update, zeroing angular
+  velocities (`+0xA8`, `+0x40`) and pitch lockout (`+0x24`), and resetting the
+  30 s idle timer only in state 0.
+- In 3rd-person camera mode (`mode == 0`), both `prev_eye` (`cam + 0x10`) and
+  `prev_target` (`cam + 0x30`) are rotated around the AC camera pivot so
+  translational follow smoothing and wall raycast stay intact with zero angular
+  lag; 1st-person mode (`mode == 1`) aims directly from `ac->yaw` and `ac->pitch`.
+- Mouse buttons read the AC's live Key Assign table: LMB fires right/active
+  weapon (action `6`), RMB triggers left arm / blade / event (action `7`), MMB
+  centers the camera (actions `10 | 11`), and the scroll wheel pulses weapon
+  change (action `4`) with a 1-frame gap for rising-edge detection.
+- Relative capture activates only during live controllable gameplay (1P/splitscreen
+  local human AC, alive, `cam_mode <= 1`, not replay/i.Link/cutscene) and releases
+  automatically in menus, pause, map, F9 settings, F10 HUD editor, or focus loss.
+  High-FPS grace frames prevent capture flicker between 60 Hz steps.
+
+| Role | AC3 (`SLUS_204.35`) | Silent Line (`SLUS_206.44`) |
+| --- | --- | --- |
+| AC input update (live call site) | `0x00167878` (`ra == 0x0026FC60`) | `0x001166E8` (`ra == 0x001A76F8`) |
+| AC pitch update | `0x0016E188` | `0x00118988` |
+| Pause menu / Map screen | `0x002727E8` / `0x0010E3B0` | `0x001AD188` / `0x0019FA78` |
+| AC array (stride) | `0x004F50A0` (`0x2EC0`) | `0x003402C0` (`0x22A0`) |
+| AC Key Assign / cam Y / idle timer | `+0x740` / `+0xCD0` / `+0xD14` | `+0x700` / `+0xC54` / `+0xC5C` |
+| Pitch clamp constants (`+0x10`/`+0x14`) | `0x004F4A40` (`±1.1781`) | `0x003401E0` (`±1.1781`) |
+| Camera array (stride `0x100`) | `0x00427900` | `0x0034B280` |
+| Game state (`loading`/`mode`/`pause`/`local`) | `0x005B5690` (`+0x13`/`+0x1C`/`+0x1F`/`+0x28` s16) | `0x004D1A00` (`+0x12`/`+0x1B`/`+0x20`/`+0x28` s8, replay `+0x1D`) |
+| Human player count (`*(gp - ...)`) | `0x005F1804` (`gp - 0x41EC`) | `0x0059D284` (`gp - 0x4D6C`) |

@@ -160,6 +160,14 @@ class Validation(unittest.TestCase):
         self.bad("master_volume", "\u0668\u0660")          # (Arabic-Indic 80: the engine's atoi reads 0)
         ok(self.catalog, "audio_mode", "hrtf")
         self.bad("audio_mode", "surround_51")              # (the host's output is stereo only)
+        ok(self.catalog, "mouse_look", "on")
+        ok(self.catalog, "mouse_look", "off")
+        ok(self.catalog, "mouse_sensitivity", "100")
+        ok(self.catalog, "mouse_sensitivity", "200")
+        ok(self.catalog, "invert_mouse_y", "on")
+        self.bad("mouse_sensitivity", "5")
+        self.bad("mouse_sensitivity", "210")
+        self.bad("mouse_sensitivity", "105")
 
     def test_catalog_has_only_what_layered_reads(self):
         titles = [t["title"] for t in self.catalog["tabs"]]
@@ -174,6 +182,9 @@ class Validation(unittest.TestCase):
                     self.assertTrue(row["default"] == "NONE" or row["default"] in self.catalog["key_names"].values())
         rows = affogato.catalog_rows(self.catalog)
         self.assertIn("button_prompts", rows)
+        self.assertIn("mouse_look", rows)
+        self.assertIn("mouse_sensitivity", rows)
+        self.assertIn("invert_mouse_y", rows)
         # The purge keys (port/purge.cpp): unbound by default, a purge being for good in a mission.
         for key in ("purge_weapon", "purge_left_arm", "purge_extension"):
             self.assertEqual(rows["bind.keyboard.game." + key]["default"], "NONE")
@@ -184,7 +195,7 @@ class Validation(unittest.TestCase):
         self.assertEqual(len(bound), len(set(bound)))     # (no two inputs on one default key)
         self.assertNotIn("limiter", json.dumps(self.catalog).lower())   # (AC2's, not AC3's or Silent Line's)
         for dropped in ("native_renderer", "hud_layout", "menu_layout", "hd_fonts", "controller_layout",
-                        "mouse_look", "update_check", "ac2_save_dir", "bind.keyboard.play.up",
+                        "update_check", "ac2_save_dir", "bind.keyboard.play.up",
                         "renderer", "vu_fast"):
             self.assertNotIn(dropped, rows)
         for key in rows:        # (no setting names an AC2-only option or the other port)

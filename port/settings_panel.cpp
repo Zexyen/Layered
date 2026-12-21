@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "affogato_ui.h"
+#include "mouse_camera.h"
 #include "prompts.h"
 
 #include "ps2host/bindings.h"
@@ -73,6 +74,7 @@ bool RowVisible(const CatalogRow& r) {
     if (k == "hd_textures" || k == "hd_texture_scale") return ps2host::texture_pack::UpscaleAvailable();
     if (k == "texture_pack") return ps2host::texture_pack::Count() > 0;
     if (k == "hdr_peak_nits" || k == "hdr_paper_white") return ps2host::WindowHdr();
+    if (k == "mouse_sensitivity" || k == "invert_mouse_y") return layered::MouseLookEnabled();
     if (r.kind == SettingKind::kKey) return ps2host::KeyboardPresent();
     return !(r.screen && r.screen[0]);
 }
@@ -174,6 +176,9 @@ std::string CurrentSettingValue(const CatalogRow& r) {
     if (k == "hd_texture_scale") return tp::UpscaleScale() == 2u ? "2x" : "4x";
     if (k == "texture_pack") return OnOff(tp::Enabled());
     if (k == "master_volume") return std::to_string(ps2host::AudioVolume());
+    if (k == "mouse_look") return OnOff(layered::MouseLookEnabled());
+    if (k == "mouse_sensitivity") return std::to_string(layered::MouseSensitivityPercent());
+    if (k == "invert_mouse_y") return OnOff(layered::InvertMouseYEnabled());
     if (const int input = BindInput(r); input >= 0) {
         const int vk = ps2host::bindings::GameKeys().physical[input];
         const char* name = vk ? ps2host::bindings::KeyName(vk) : nullptr;
@@ -226,6 +231,11 @@ void ApplySetting(const CatalogRow& r, const std::string& v) {
     } else if (k == "button_prompts") {
         ps2host::SetSetting(k, v);
         layered::NotifyPromptSettingChanged();
+    } else if (k == "mouse_look") {
+        ps2host::SetSettingOn(k, on);
+        if (!on) layered::ReleaseMouseCapture();
+    } else if (k == "invert_mouse_y") {
+        ps2host::SetSettingOn(k, on);
     } else {
         ps2host::SetSetting(k, v);      // (resolution, frame pacing, the FPS counter...: the host reads them live)
     }
@@ -882,6 +892,7 @@ void ClosePanel() {
 void OpenPanel() {
     if (g_st.open) return;
     g_st.open = true;
+    layered::ReleaseMouseCapture();
     g_st.ui.binding = -1;
     g_st.ui.sliding = false;
     g_st.ui.sliding_row = -1;

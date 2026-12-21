@@ -1,0 +1,150 @@
+/*
+ * Layered: native raw mouse camera & mouse weapon bindings for Armored Core 3
+ * (SLUS_204.35) and Silent Line: Armored Core (SLUS_206.44).
+ *
+ * Both games share the same AC/camera simulation structure:
+ *   - Live AC input enters AcInputUpdate(player, buttons) from one live call
+ *     site (separate from replay playback).
+ *   - Digital vertical look runs inside AcPitchUpdate(ac), updating pitch
+ *     (+0x30), pitch velocity (+0x40), and center-camera lockout (+0x24).
+ *   - Movement, turning (+0x64 yaw, +0xA8 yaw velocity), and weapon aiming run
+ *     next, followed by the camera update (mode 0 = 3rd-person with prev_eye
+ *     at +0x10 and prev_target at +0x30; mode 1 = 1st-person direct aim).
+ *
+ * Raw relative mouse deltas (dx, dy) are applied directly to ac->yaw and
+ * ac->pitch right after AcPitchUpdate, and mode-0 camera prev_eye / prev_target
+ * are rotated around the AC camera pivot so translational smoothing and wall
+ * raycast stay intact with zero angular lag.
+ */
+
+#ifndef LAYERED_MOUSE_CAMERA_H
+#define LAYERED_MOUSE_CAMERA_H
+
+#include "ps2host/host.h"
+#include "ps2rt/types.h"
+
+namespace layered {
+
+/* Per-game guest memory layout for native mouse camera support. */
+struct MouseCameraConfig {
+    const char* game_tag = "";
+
+    // Live-player return address into AcInputUpdate (excludes replay playback).
+    u32 ra_live_input = 0;
+
+    // AC struct array & offsets.
+    u32 ac_array_base = 0;
+    u32 ac_stride = 0;
+    u32 ac_ap_off = 0x04u;
+    u32 ac_state_off = 0x0Cu;
+    u32 ac_pitch_lock_off = 0x24u;
+    u32 ac_pitch_off = 0x30u;
+    u32 ac_pitch_vel_off = 0x40u;
+    u32 ac_pos_off = 0x50u;
+    u32 ac_yaw_off = 0x64u;
+    u32 ac_yaw_vel_off = 0xA8u;
+    u32 ac_key_table_off = 0;
+    u32 ac_cam_y_off = 0;
+    u32 ac_idle_timer_off = 0;
+
+    // Pitch clamp constants (+0x10 = min, +0x14 = max, in radians).
+    u32 pitch_constants_addr = 0;
+
+    // Camera array & offsets (stride 0x100).
+    u32 cam_array_base = 0;
+    u32 cam_stride = 0x100u;
+    u32 cam_mode_off = 0x00u;
+    u32 cam_frames_off = 0x08u;
+    u32 cam_prev_eye_off = 0x10u;
+    u32 cam_prev_target_off = 0x30u;
+    u32 cam_height_off = 0x64u;
+
+    // Game state flags & player-count globals.
+    u32 game_state_base = 0;
+    u32 gs_link_players_off = 0x08u;
+    u32 gs_input_clear_off = 0x0Au;
+    u32 gs_input_locked_off = 0x0Bu;
+    u32 gs_loading_off = 0;
+    u32 gs_game_mode_off = 0;
+    u32 gs_pause_off = 0;
+    u32 gs_local_player_off = 0x28u;
+    u32 gs_local_player_bytes = 2u;  // 2 in AC3 (s16), 1 in Silent Line (s8)
+    u32 gs_replay_off = 0;           // 0 if replay is tracked only by call site
+    u32 human_count_addr = 0;        // *(gp - ...) number of human ACs
+};
+
+/* Active-high DualShock 2 masks from the AC's live Key Assign table. */
+struct MouseActionMasks {
+    u16 change_weapon = 0;  // action 4 (default Triangle)
+    u16 fire_weapon = 0;    // action 6 (default Square)
+    u16 left_arm = 0;       // action 7 (default Circle: blade / left arm / event)
+    u16 look_up = 0;        // action 10 (default L2)
+    u16 look_down = 0;      // action 11 (default R2)
+};
+
+/* Result of applying raw mouse pixel deltas (dx, dy) to AC yaw & pitch. */
+struct MouseCameraDelta {
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+    float dyaw = 0.0f;
+    float dpitch = 0.0f;
+};
+
+/* Tracks mouse wheel notches and pulses Change Weapon with a 1-frame gap so
+   the rising-edge button detector registers consecutive scroll steps. */
+struct MouseWheelState {
+    float accum = 0.0f;
+    int queued_pulses = 0;
+    bool pulsed_last_frame = false;
+};
+
+/* Wraps an angle in radians into (-pi, +pi]. */
+float WrapAnglePi(float angle);
+
+/* Converts mouse_sensitivity setting (10..200 percent) into radians/pixel. */
+float MouseRadiansPerPixel(int sensitivity_percent);
+
+/* Applies raw relative mouse deltas (dx, dy) directly to AC yaw & pitch. */
+MouseCameraDelta ApplyMouseLookDelta(float yaw, float pitch, float pitch_min, float pitch_max, float dx, float dy,
+                                     float rad_per_px, bool invert_y);
+
+/* Rotates a 3D point around `pivot` by horizontal `dyaw` and elevation
+   `dpitch` (in world coordinates where Y points down). Pass `+dpitch` for
+   prev_eye (offset along -dir, where +Y is down) and `-dpitch` for prev_target
+   (offset along +dir, where -Y is up). */
+void RotateCameraOrbitPoint(float point[3], const float pivot[3], float dyaw, float dpitch);
+
+/* Only safe to reset the 30 s idle timer while standing idle (state 0). */
+bool ShouldResetIdleTimer(u16 ac_state);
+
+/* Maps mouse buttons and wheel notches into active-high PS2 button masks:
+   LMB = fire weapon, RMB = left arm / blade / event, MMB = center camera,
+   Wheel = change weapon. */
+u16 MapMouseButtons(u32 effective_buttons, float wheel, MouseWheelState& wheel_state,
+                    const MouseActionMasks& masks);
+
+/* Live PC settings accessors (pc_settings.ini). */
+bool MouseLookEnabled();
+int MouseSensitivityPercent();
+bool InvertMouseYEnabled();
+
+/* Immediately release relative mouse capture (e.g. F9 settings panel opened or
+   mouse_look disabled). */
+void ReleaseMouseCapture();
+
+/* Called once per VBlank from the pad hook to release mouse capture outside
+   live gameplay, during F9/F10 overlays, or on focus loss. */
+void MouseCameraFrameTick();
+
+/* Configure the active game's layout and register PC menu port options. */
+void ConfigureMouseCamera(const MouseCameraConfig& config);
+
+/* Guest hook entry points invoked by the per-game overrides. */
+void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
+void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
+void OnPauseMenu(lifted::Context& c, void (*orig)(lifted::Context&));
+void OnMapScreen(lifted::Context& c, void (*orig)(lifted::Context&));
+
+}  // namespace layered
+
+#endif  // LAYERED_MOUSE_CAMERA_H
