@@ -53,6 +53,13 @@ void ScopedOverride(lifted::Context& c) { Scoped(c, kOriginal, kDraw, kAddress);
 void InlineScoped(lifted::Context& c, ps2host::GuestFunction original, Draw draw, u32 object);
 template <u32 kAddress, ps2host::GuestFunction kOriginal, Draw kDraw>
 void InlineScopedOverride(lifted::Context& c) { InlineScoped(c, kOriginal, kDraw, kAddress); }
+/* Places 2D UI sprites sent via VIF1 DIRECT (PATH 2) when widescreen is active
+   and the active XYOFFSET context matches the 640x224 screen field. */
+void EnableMenuPath2();
+
+/* Unit-test entry points (port/test_widescreen.cpp). */
+void RewritePacketForTest(u32* words, u32 qwords, float sx, float sy, Draw draw, bool backdrop_art = false);
+void FilterPath2PacketForTest(u32* words, u32 qwords, float sx, float sy, int ofx[2], int ofy[2]);
 
 }  // namespace widescreen
 }  // namespace layered

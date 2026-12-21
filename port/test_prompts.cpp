@@ -144,6 +144,82 @@ void TestAtlasRendering() {
     CHECK(RegionHasOpaquePixels(comp_kbm, 512, 128, 152, 160, 184));
 }
 
+void TestHdUiAtlasCleanup() {
+    using namespace layered;
+    const auto keys = DefaultGameKeys();
+    constexpr int kS = 4;
+    constexpr int kW = 256 * kS;
+
+    // 1. Menu font atlas: opaque green margin stripped and cell seams isolated.
+    std::vector<std::uint32_t> font(256u * 256u, 0x00000000u);
+    const std::uint32_t kGreen = 0x80385A0Bu;  // RGBA(11, 90, 56, 128)
+    const std::uint32_t kWhite = 0x80FFFFFFu;
+    const std::uint32_t kGray = 0x80808080u;
+    // Row 127 painted green right above row 128 white glyph.
+    for (int x = 0; x < 256; ++x) font[127u * 256u + x] = kGreen;
+    font[128u * 256u + 12u] = kWhite;
+    // Adjacent 12x12 glyph cell neighbor across x=11|12 and x=23|24 at y=128.
+    font[128u * 256u + 11u] = kGray;
+    // Adjacent 16x12 glyph cell across x=15|16 at y=80.
+    font[80u * 256u + 15u] = kWhite;
+    font[80u * 256u + 16u] = kGray;
+    const auto up_font = UpscaleMenuFontAtlas(font, kS);
+    CHECK(up_font.size() == std::size_t(kW) * kW);
+    // Green stripped at y=127.
+    for (int y = 127 * kS; y < 128 * kS; ++y) {
+        const std::uint32_t px = up_font[std::size_t(y) * kW + 12 * kS];
+        CHECK(((px >> 24) & 0xFFu) == 0u);
+    }
+    // Zero green/gray bleed into y=128, x=12.
+    const std::uint32_t f128 = up_font[std::size_t(128 * kS) * kW + 12 * kS];
+    CHECK((f128 & 0xFFu) == 0xFFu && ((f128 >> 8) & 0xFFu) == 0xFFu && ((f128 >> 16) & 0xFFu) == 0xFFu);
+    // Zero cross-cell bleed across x=15|16 in 16x12 row (y=80..127).
+    CHECK(up_font[std::size_t(80 * kS) * kW + 15 * kS + 3] == kWhite);
+    CHECK(up_font[std::size_t(80 * kS) * kW + 16 * kS] == kGray);
+
+    // 2. Menu chrome atlas: zero bleed across y=51|52, x=47|48 (y=64), y=107|108 (x=60), and x=63|64 (y>=160).
+    std::vector<std::uint32_t> chrome(256u * 256u, 0x80000000u);
+    for (int x = 0; x < 256; ++x) {
+        chrome[51u * 256u + x] = 0x800080FFu;  // orange
+        chrome[52u * 256u + x] = 0x80FF0000u;  // blue
+    }
+    for (int y = 52; y < 76; ++y) {
+        chrome[std::size_t(y) * 256u + 47u] = 0x800757ADu;  // orange bevel
+        chrome[std::size_t(y) * 256u + 48u] = 0x80000000u;  // blue arrow glow background
+    }
+    for (int x = 48; x < 80; ++x) {
+        chrome[107u * 256u + x] = 0x80626262u;  // OK/CANCEL row
+        chrome[108u * 256u + x] = 0x80DDDDDDu;  // gray bar
+    }
+    for (int y = 160; y < 256; ++y) {
+        chrome[std::size_t(y) * 256u + 63u] = 0x8000FF00u;
+        chrome[std::size_t(y) * 256u + 64u] = 0x80FFFFFFu;
+    }
+    const auto up_chrome = CompositeMenuChromeAtlas(chrome, PromptStyle::kXbox, keys, kS);
+    CHECK(up_chrome[std::size_t(51 * kS + 3) * kW + 10 * kS] == 0x800080FFu);
+    CHECK(up_chrome[std::size_t(52 * kS) * kW + 10 * kS] == 0x80FF0000u);
+    CHECK(up_chrome[std::size_t(64 * kS) * kW + 47 * kS + 3] == 0x800757ADu);
+    CHECK(up_chrome[std::size_t(64 * kS) * kW + 48 * kS] == 0x80000000u);
+    CHECK(up_chrome[std::size_t(107 * kS + 3) * kW + 60 * kS] == 0x80626262u);
+    CHECK(up_chrome[std::size_t(108 * kS) * kW + 60 * kS] == 0x80DDDDDDu);
+    CHECK(up_chrome[std::size_t(200 * kS) * kW + 63 * kS + 3] == 0x8000FF00u);
+    CHECK(up_chrome[std::size_t(200 * kS) * kW + 64 * kS] == 0x80FFFFFFu);
+
+    // 3. AC3 glow atlas: zero wrap from x=0 to x=255 and zero bleed across x=95|96.
+    std::vector<std::uint32_t> glow(256u * 256u, 0x80102030u);
+    for (int y = 0; y < 256; ++y) {
+        glow[std::size_t(y) * 256u + 0u] = 0x80FFFFFFu;
+        glow[std::size_t(y) * 256u + 95u] = 0x800000FFu;
+        glow[std::size_t(y) * 256u + 96u] = 0x80FF0000u;
+        glow[std::size_t(y) * 256u + 255u] = 0x80000000u;
+    }
+    const auto up_glow = UpscaleAc3GlowAtlas(glow, kS);
+    CHECK(up_glow[std::size_t(100 * kS) * kW + 255 * kS + 3] == 0x80000000u);
+    CHECK(up_glow[std::size_t(100 * kS) * kW + 0] == 0x80FFFFFFu);
+    CHECK(up_glow[std::size_t(100 * kS) * kW + 95 * kS + 3] == 0x800000FFu);
+    CHECK(up_glow[std::size_t(100 * kS) * kW + 96 * kS] == 0x80FF0000u);
+}
+
 }  // namespace
 
 int main() {
@@ -151,6 +227,7 @@ int main() {
     TestControllerDetection();
     TestStyleResolution();
     TestAtlasRendering();
+    TestHdUiAtlasCleanup();
     if (g_failures == 0) {
         std::printf("layered_prompts_tests: ALL PASSED\n");
         return 0;

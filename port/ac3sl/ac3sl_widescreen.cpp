@@ -76,6 +76,7 @@ void RegisterAc3SlWidescreen() {
     ps2host::Override(0x002ED170u, ScopedOverride<0x002ED170u, F_002ED170, Draw::kMarker>, "Silent Line widescreen: lock markers");
     ps2host::Override(0x00189C48u, ProjectPoint, "Silent Line widescreen: a lock marker's anchor");
     widescreen::SetHudGame(kHudAnchors, std::size(kHudAnchors));
+    widescreen::EnableMenuPath2();
 }
 
 }  // namespace layered
