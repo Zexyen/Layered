@@ -1106,6 +1106,26 @@ void TestSpatialHrtfAndSurround() {
     ps2host::SetSetting("audio_mode", "stereo");
     spatial::SyncModeFromSettings();
     Check(spatial::ActiveMode() == spatial::AudioMode::Stereo, "audio_mode=stereo switches back");
+    // Switching back mid-block keeps every sample (the part-mixed HRTF block is flushed, not dropped).
+    auto frames_out = [&](bool hrtf_first) {
+        mixer::InitBackend(mixer::Backend::Native);
+        mixer::ResetForTest();
+        auto* nat = mixer::NativeInstance();
+        u64 n = 0;
+        nat->SetOutput([&](const s16*, u32 count) { n += count; });
+        nat->SetOutputFloat([&](const float*, u32 count, u32) { n += count; });
+        mixer::Init();
+        for (int step = 0; step < 6; ++step) {
+            spatial::SetAudioMode(hrtf_first && step < 4 ? spatial::AudioMode::Hrtf : spatial::AudioMode::Stereo);
+            ps2host::AdvanceClock(10'000'000ull);
+            nat->Advance(ps2host::iop::NowUs());
+        }
+        nat->SetOutput(nullptr);
+        nat->SetOutputFloat(nullptr);
+        return n;
+    };
+    const u64 switched = frames_out(true), plain = frames_out(false);
+    Check(switched == plain && plain > 0, "HRTF -> stereo mid-block drops no samples");
 
     // 2. 5.1 Surround (6 channels: FL, FR, FC, LFE, BL, BR).
     const auto s51_front = render_pos(spatial::AudioMode::Surround51, {0.0f, 0.0f, 20.0f}, true, 0x1000, ch);

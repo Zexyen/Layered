@@ -749,7 +749,11 @@ public:
             return;
         }
         if (last_spatial_mode_ != spatial::AudioMode::Stereo) {
+            // Live switch back: emit the part-mixed block so the output doesn't splice over dropped samples.
+            // shortcut: the 3D voices' HRTF tails are cut, not drained, upgrade if that is audible.
+            if (spatial_pos_) FlushSpatialBlock(last_spatial_mode_, spatial::CurrentListener(), spatial_pos_);
             ResetSpatialBuffers();
+            spatial_proc_.ResetAll();
             last_spatial_mode_ = spatial::AudioMode::Stereo;
         }
 
@@ -1232,7 +1236,9 @@ private:
         std::memset(reverb_r_, 0, sizeof reverb_r_);
     }
 
-    void FlushSpatialBlock(spatial::AudioMode mode, const spatial::ListenerPose& listener) {
+    // frames < kFrameSize outputs only the first frames (the rest of the block is stale, the effects are causal).
+    void FlushSpatialBlock(spatial::AudioMode mode, const spatial::ListenerPose& listener,
+                           u32 frames = spatial::kFrameSize) {
         constexpr u32 kN = spatial::kFrameSize;
         const u32 out_ch = spatial::OutputChannelsForMode(mode);
 
@@ -1319,19 +1325,19 @@ private:
         }
 
         // 5. Soft-limit and interleave output frames.
-        spatial_interleaved_.resize(std::size_t(kN) * out_ch);
-        for (u32 i = 0; i < kN; ++i) {
+        spatial_interleaved_.resize(std::size_t(frames) * out_ch);
+        for (u32 i = 0; i < frames; ++i) {
             float* dst = spatial_interleaved_.data() + std::size_t(i) * out_ch;
             for (u32 c = 0; c < out_ch; ++c) dst[c] = SoftLimit(out_planar[c][i]);
         }
 
         if (output_float_) {
-            output_float_(spatial_interleaved_.data(), kN, out_ch);
+            output_float_(spatial_interleaved_.data(), frames, out_ch);
         } else if (output_) {
             // Legacy stereo s16 sink fallback (e.g. unit tests registering only SetOutput).
             constexpr float kInvSqrt2 = 0.70710678f;
-            mixed_.resize(std::size_t(kN) * 2u);
-            for (u32 i = 0; i < kN; ++i) {
+            mixed_.resize(std::size_t(frames) * 2u);
+            for (u32 i = 0; i < frames; ++i) {
                 float l = out_planar[0][i];
                 float r = out_planar[1][i];
                 if (out_ch >= 6) {
@@ -1345,7 +1351,7 @@ private:
                 mixed_[2u * i] = s16(Clamp16(s32(std::lrint(SoftLimit(l) * 32767.0f))));
                 mixed_[2u * i + 1u] = s16(Clamp16(s32(std::lrint(SoftLimit(r) * 32767.0f))));
             }
-            output_(mixed_.data(), kN);
+            output_(mixed_.data(), frames);
         }
 
         spatial_pos_ = 0;

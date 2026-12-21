@@ -299,7 +299,11 @@ pan goes. Everything else (BGM, radio, menus, 2D SE, the reverb) is mixed as
 in stereo. The game's L/R matched the HRTF's side in every logged SE (game pan
 > 64 <-> source to the right). 5.1/7.1 (the core has them) are not offered:
 `--audio-wav` records only 2 channels (the first writer locks it), so they
-weren't checked end to end. Split screen is stereo.
+weren't checked end to end. Split screen is stereo. Switching back to stereo
+live flushes the part-mixed 256-frame HRTF block (dropping it spliced the
+output: a 33389 step), so a mid-mission HRTF -> stereo switch keeps every
+sample and rejoins the stereo run bit for bit 80 samples later; the 3D voices'
+HRTF tails are cut there.
 
 Checked (`LAYERED_SPATIAL_LOG=1` logs each 3D voice's 256-frame block,
 direction and level; `LAYERED_SPATIAL_SOLO=1` outputs the 3D voices alone):
