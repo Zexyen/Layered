@@ -24,6 +24,10 @@ translated to C++, with no assets: they read everything from your own disc
 image and refuse any disc that is not *Armored Core 3* (USA, `SLUS-20435`) or
 *Silent Line: Armored Core* (USA, `SLUS-20644`).
 
+You can also download, update, and launch Layered alongside the other
+*Armored Core* static recompilation projects with
+[NEST](https://github.com/Zexyen/NEST).
+
 Maintainers build a release with `python3 scripts/release.py` (Linux in
 Docker on Ubuntu 22.04 for glibc 2.35, Windows cross-built with clang-cl and
 xwin) after `scripts/build_layered.py pipeline`; the packages and
@@ -31,8 +35,8 @@ xwin) after `scripts/build_layered.py pipeline`; the packages and
 
 ## Status
 
-`v0.1`, the first release, part of the **Nest Program** alongside
-[Phobos](https://github.com/Zexyen/Phobos) (*Armored Core 2*) and
+`v0.1`, the first release, part of the [**Nest Program**](https://github.com/Zexyen/NEST)
+alongside [Phobos](https://github.com/Zexyen/Phobos) (*Armored Core 2*) and
 [Deimos](https://github.com/Zexyen/Deimos) (*Armored Core 2: Another Age*).
 
 - **Both titles play their first mission from one binary (`layered`):**
