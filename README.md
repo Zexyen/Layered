@@ -12,9 +12,26 @@ runtime.
 > images or BIOS files. You need your own disc image(s) of the games, and
 > everything taken from them stays on your machine.
 
+## Download
+
+Prebuilt packages for Windows x64 and Linux x64 (`.tar.gz` and `.AppImage`)
+are on the [Releases](https://github.com/Zexyen/Layered/releases) page.
+Extract one, run `layered.exe` (Windows) or `./layered` (Linux), and choose
+your disc image on each game's card in the launcher. Each package holds the
+port's program, Steam Audio's runtime, a README and the third-party licences:
+no game content. The release executables contain the games' programs
+translated to C++, with no assets: they read everything from your own disc
+image and refuse any disc that is not *Armored Core 3* (USA, `SLUS-20435`) or
+*Silent Line: Armored Core* (USA, `SLUS-20644`).
+
+Maintainers build a release with `python3 scripts/release.py` (Linux in
+Docker on Ubuntu 22.04 for glibc 2.35, Windows cross-built with clang-cl and
+xwin) after `scripts/build_layered.py pipeline`; the packages and
+`SHA256SUMS.txt` land in `build/release/`.
+
 ## Status
 
-Early bring-up (`v0.1.0-dev`), part of the **Nest Program** alongside
+`v0.1`, the first release, part of the **Nest Program** alongside
 [Phobos](https://github.com/Zexyen/Phobos) (*Armored Core 2*) and
 [Deimos](https://github.com/Zexyen/Deimos) (*Armored Core 2: Another Age*).
 
@@ -69,11 +86,13 @@ port/               Shared C++ port layer linked once into `layered`
   common_overrides  Shared Vulkan / fast-load / VU1 / texture upscale defaults
   ac3/              Armored Core 3 (SLUS_204.35) overrides & IOP sound setup
   ac3sl/            Silent Line (SLUS_206.44) overrides & FSSD v2 IOP sound setup
+  release/          The player's README.txt shipped in each package
 games/
   ac3/              game.json and config/ for Armored Core 3 (SLUS_204.35)
   ac3sl/            game.json and config/ for Silent Line (SLUS_206.44)
 scripts/
   build_layered.py  End-to-end extract -> analyze -> lift -> generate -> build -> run
+  release.py        Release packages for Windows and Linux (build/release/)
 docs/
   FINDINGS.md       Verified disc, ELF, VU, syscall, and IOP audio comparison
 ```
@@ -136,7 +155,7 @@ python3 scripts/build_layered.py pipeline --games ac3sl --sl-disc  "/path/to/Sil
 ## Legal
 
 This is an unofficial fan project, not affiliated with or endorsed by
-FromSoftware or Sony Interactive Entertainment. *Armored Core* is a trademark
+FromSoftware, Agetec or Sony Interactive Entertainment. *Armored Core* is a trademark
 of FromSoftware, Inc. and all other trademarks belong to their owners.
 
 This repository contains original code and documentation only. It redistributes
