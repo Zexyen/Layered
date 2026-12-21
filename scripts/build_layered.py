@@ -378,6 +378,10 @@ def cmd_build(args: argparse.Namespace) -> None:
     link = BUILD_ROOT / exe_name
     if built.is_file():
         shutil.copy2(built, link)
+        # Steam Audio is loaded from beside the executable (Headphones mode falls back without it).
+        for runtime in ("phonon.dll", "libphonon.so", "libphonon.dylib"):
+            if (bdir / runtime).is_file():
+                shutil.copy2(bdir / runtime, BUILD_ROOT / runtime)
         print(f"[build] ready: {link}", flush=True)
 
 
