@@ -13,6 +13,7 @@
 namespace layered_ac3 {
 extern const ps2host::FunctionEntry kGuestFunctions[];
 extern const std::size_t kGuestFunctionCount;
+void F_002D9520(lifted::Context& c);
 }  // namespace layered_ac3
 
 namespace layered {
@@ -26,12 +27,19 @@ namespace {
 
 void NoOp(lifted::Context&) {}
 
+void Ac3ExecStoreImage(lifted::Context& c) {
+    if (TryFastStoreImage(c)) return;
+    layered_ac3::F_002D9520(c);
+}
+
 void RegisterAc3Overrides() {
     // Sony SDK 2.4.2 libkernl BIOS patchers (copy kernel-mode patch stubs to
     // 0x80076000 / 0x80075000 and invoke syscall 0x5B). ps2host already
     // implements the EE kernel services natively.
     ps2host::Override(0x002DAFB8u, NoOp, "SDK 2.4.2 _InitAlarm kernel patch (host alarms stand)");
     ps2host::Override(0x002E2A38u, NoOp, "SDK 2.4.2 kernel 0x80075000 patch (host kernel stands)");
+    ps2host::Override(0x002D9520u, Ac3ExecStoreImage,
+                      "sceGsExecStoreImage (async depth occlusion readback in real time)");
 
     RegisterAc3Sound();
     RegisterAc3Fmv();
