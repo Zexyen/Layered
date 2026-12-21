@@ -6,6 +6,10 @@
 
 namespace layered_ac3 {
 void F_00162E28(lifted::Context& c);
+void F_001D42F8(lifted::Context& c);
+void F_001D44C0(lifted::Context& c);
+void F_001D47A0(lifted::Context& c);
+void F_001D47E8(lifted::Context& c);
 }  // namespace layered_ac3
 
 namespace layered {
@@ -19,6 +23,15 @@ void Ac3FmvFieldKick(lifted::Context& c) { FmvFieldKick(c, layered_ac3::F_00162E
 
 void RegisterAc3Fmv() {
     ps2host::Override(0x00162E28u, Ac3FmvFieldKick, "AC3 FMV field kick (native video skip / no shake)");
+
+    // Embedded in-memory .m2v texture player (ac_mpeg) used for Mail video attachments
+    // and embedded logo loops.
+    RegisterEmbeddedMpeg({
+        0x0070A520u, 0x005F0B40u,
+        0x001D42F8u, 0x001D44C0u, 0x001D47A0u, 0x001D47E8u,
+        layered_ac3::F_001D42F8, layered_ac3::F_001D44C0,
+        layered_ac3::F_001D47A0, layered_ac3::F_001D47E8,
+    });
 
     // PsIIlibmpeg 2420 entry points, matched against AC2:AA's libmpeg (SLUS_202.49)
     // by masked instruction signature and by the libmpeg call pattern of the

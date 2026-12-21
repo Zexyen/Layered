@@ -4,7 +4,7 @@ namespace layered_ac3 {
 void F_002E6858(lifted::Context& c);
 void F_0026C450(lifted::Context& c);
 void F_00161018(lifted::Context& c);
-void F_001D42F8(lifted::Context& c);
+void F_001D45F8(lifted::Context& c);
 void F_00261440(lifted::Context& c);
 void F_002615B0(lifted::Context& c);
 void F_0027F8A8(lifted::Context& c);
@@ -36,7 +36,6 @@ void ViewScreenMatrix(lifted::Context& c) {
 }
 void CullFrustum(lifted::Context& c) { widescreen::CullFrustum(c, F_0026C450, 0x005F1780u); }   // gp-0x4270
 void Movie(lifted::Context& c) { widescreen::Movie(c, F_00161018); }
-void Movie2(lifted::Context& c) { widescreen::Movie(c, F_001D42F8); }
 void SendSpr(lifted::Context& c) { widescreen::Send(c, F_00261440); }
 void SendRam(lifted::Context& c) { widescreen::Send(c, F_002615B0); }
 void MenuSend(lifted::Context& c) { widescreen::MenuSend(c, F_0027F8A8, 0x005F1A20u, 0x005F1A28u); }
@@ -54,7 +53,7 @@ void RegisterAc3Widescreen() {
     ps2host::Override(0x002E6858u, ViewScreenMatrix, "AC3 widescreen: Hor+ projection (sceVu0ViewScreenMatrix)");
     ps2host::Override(0x0026C450u, CullFrustum, "AC3 widescreen: cull frustum for the wider view");
     ps2host::Override(0x00161018u, Movie, "AC3 widescreen: movies at 4:3");
-    ps2host::Override(0x001D42F8u, Movie2, "AC3 widescreen: movies at 4:3 (second player)");
+    ps2host::Override(0x001D45F8u, ScopedOverride<0x001D45F8u, F_001D45F8, Draw::kMenu>, "AC3 widescreen: embedded MPEG sprite");
     ps2host::Override(0x00261440u, SendSpr, "AC3 widescreen: 2D GIF send (scratchpad)");
     ps2host::Override(0x002615B0u, SendRam, "AC3 widescreen: 2D GIF send (RAM)");
     ps2host::Override(0x0027F8A8u, MenuSend, "AC3 widescreen: front-end 2D GIF send");
