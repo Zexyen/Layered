@@ -152,6 +152,7 @@ markers) brought to 4:3 about the marker's projected point where it is known
 | Front-end GIF send (a0 end; start table / index) | `0x0027F8A8` (`0x005F1A20` / `0x005F1A28`) | `0x001F76C0` (`0x0059D760` / `0x0059D768`) |
 | Mission HUD scope (anchors by cell) | `0x00140080` (script interpreter, handlers at `0x004B81A0`; one override shared with high fps in `ac3_high_fps.cpp`) | `0x002E8B68`; layout list `0x002F9BC8`, radar `0x002EEEF0`, weapons `0x002F7EE0` |
 | MESSAGE box | `0x0013E4E8` | `0x002F1DF8` |
+| Pause menu draw (Mission / Arena / Versus, `Draw::kMenu`) | `0x002728F0` | `0x001AD2C0` |
 | 3D markers (lock boxes, LOCK) | `0x002725A0`, `0x00158D58`, `0x0012B130` | `0x001A79C0` |
 | Lock-marker loop (entry stride 0x80; its point projected by `0x00189C48` from ra `0x002ED238`, smoothed GS x/y kept at entry+0x70/+0x74) | | `0x002ED170` |
 | Blocking movie players (4:3 while playing) | `0x00161018` | `0x002992A8` |
@@ -171,10 +172,15 @@ sprites, left stretched; the text, logo and frame are 4:3 in the middle. About
 80 AC3 functions write the GIF registers inline; others found stretched take
 the same `InlineScopedOverride`.
 
-Known gaps: the shop was checked at 16:9 in a real window (fine); the garage,
-pause menus and VS split screen were not.
+Known gaps: VS split screen has not been checked at 16:9.
 
 Menu UI alignment & HD texture fixes over 4:3 (issue #5):
+- **Pause menu (`Draw::kMenu`)**: AC3 (`0x002728F0`) and Silent Line (`0x001AD2C0`)
+  draw the in-mission and Arena/Versus pause modal (dark backdrop, header/button
+  sprites, prompt text, and 6 border lines) via `SendSpr`/`SendRam` outside any
+  widescreen scope; scoping both as `Draw::kMenu` centers the modal at 4:3
+  (`200..440` at 16:9) and normalizes AC3's `+0.5` texel UVs so the adjacent
+  atlas row below `QUIT MISSION` / `QUIT VERSUS` no longer bleeds in.
 - **PATH 2 menu sprites (`EnableMenuPath2`)**: both games emit the shop/assembly
   part-preview backdrop and Z-buffer clear (`prim = 0x156`, `FST=1`) over VIF1
   DIRECT (PATH 2), bypassing `MenuSend`. A persistent-`XYOFFSET_1/2` PATH 2

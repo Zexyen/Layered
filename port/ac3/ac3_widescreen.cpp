@@ -14,6 +14,7 @@ void F_002725A0(lifted::Context& c);
 void F_00158D58(lifted::Context& c);
 void F_0012B130(lifted::Context& c);
 void F_0013B208(lifted::Context& c);
+void F_002728F0(lifted::Context& c);
 }  // namespace layered_ac3
 
 namespace layered {
@@ -64,6 +65,7 @@ void RegisterAc3Widescreen() {
     ps2host::Override(0x0012B130u, ScopedOverride<0x0012B130u, F_0012B130, Draw::kMarker>, "AC3 widescreen: 3D markers");
     // The briefing's emitters write the GIF's DMA registers themselves.
     ps2host::Override(0x0013B208u, InlineScopedOverride<0x0013B208u, F_0013B208, Draw::kMenu>, "AC3 widescreen: briefing");
+    ps2host::Override(0x002728F0u, ScopedOverride<0x002728F0u, F_002728F0, Draw::kMenu>, "AC3 widescreen: pause menu");
     widescreen::SetHudGame(kHudAnchors, std::size(kHudAnchors));
     widescreen::EnableMenuPath2();
 }
