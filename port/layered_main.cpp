@@ -16,8 +16,11 @@
 
 #include "ps2host/platform.h"
 #ifdef _WIN32
+#include <fcntl.h>
 #include <io.h>
+#include <sys/stat.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -163,6 +166,36 @@ void ResolvePaths(std::filesystem::path* out_exe, std::filesystem::path* out_pro
     std::filesystem::create_directories(*out_data, mk_ec);
 }
 
+/* A player's start (no host options): what the run says goes to layered.log in
+   the data folder (there is no terminal to read), the run before's kept as
+   layered.prev.log: a crash's or a freeze's one report. */
+void LogTo(const std::filesystem::path& log) {
+    std::error_code ec;
+    std::filesystem::path prev = log;
+    prev.replace_extension(".prev.log");
+    if (std::filesystem::exists(log, ec)) std::filesystem::rename(log, prev, ec);
+#ifdef _WIN32
+    std::FILE* stream = nullptr;
+    freopen_s(&stream, "NUL", "w", stdout);    // streams with descriptors, in a windowed program
+    freopen_s(&stream, "NUL", "w", stderr);
+    const int file = _wopen(log.wstring().c_str(), _O_WRONLY | _O_CREAT | _O_TRUNC | _O_TEXT, _S_IREAD | _S_IWRITE);
+    if (file >= 0) {
+        _dup2(file, _fileno(stdout));
+        _dup2(file, _fileno(stderr));
+        _close(file);
+    }
+#else
+    const int file = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (file >= 0) {
+        dup2(file, fileno(stdout));
+        dup2(file, fileno(stderr));
+        close(file);
+    }
+#endif
+    std::setvbuf(stdout, nullptr, _IONBF, 0);  // a run ended by force loses nothing
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -227,6 +260,9 @@ int main(int argc, char** argv) {
 
     std::filesystem::path exe_path, exe_dir, data_dir;
     ResolvePaths(&exe_path, &exe_dir, &data_dir, data_arg);
+    if (!has_host_args) LogTo(data_dir / "layered.log");
+    std::fprintf(stderr, "[layered] Layered %s (%zu game%s compiled)\n",
+                 LAYERED_VERSION, games.size(), games.size() == 1 ? "" : "s");
     ps2host::LoadSettings((data_dir / "pc_settings.ini").string());
     for (const auto& [slug, image] : game_discs) {
         const layered::GameSpec* spec = layered::FindGameBySlug(slug);
@@ -323,8 +359,6 @@ int main(int argc, char** argv) {
     for (auto& s : run_args) run_argv.push_back(s.data());
     run_argv.push_back(nullptr);
 
-    std::fprintf(stderr, "[layered] version %s (%zu game%s compiled)\n",
-                 LAYERED_VERSION, games.size(), games.size() == 1 ? "" : "s");
     const int code = ps2host::Main(int(run_args.size()), run_argv.data());
 
     ps2host::CloseAudio();

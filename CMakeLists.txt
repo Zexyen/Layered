@@ -11,7 +11,11 @@ if(WIN32)
     enable_language(RC)
 endif()
 
-set(LAYERED_VERSION "0.1.0-dev" CACHE STRING "Layered release version")
+# The version: games/ac3/game.json's (scripts/release.py checks games/ac3sl's matches).
+set(LAYERED_GAME_JSON ${CMAKE_CURRENT_LIST_DIR}/games/ac3/game.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LAYERED_GAME_JSON})
+file(READ ${LAYERED_GAME_JSON} _layered_game_json)
+string(JSON LAYERED_VERSION GET ${_layered_game_json} version)
 set(LAYERED_BUILD_GAMES "both" CACHE STRING "Which games to link into layered: both, ac3, or ac3sl")
 set_property(CACHE LAYERED_BUILD_GAMES PROPERTY STRINGS "both" "ac3" "ac3sl")
 set(LAYERED_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/generated" CACHE PATH
