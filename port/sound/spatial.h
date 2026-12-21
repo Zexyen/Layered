@@ -1,9 +1,9 @@
 /*
- * 3D spatial audio and surround sound engine for Armored Core 2 (Steam Audio).
+ * 3D spatial audio and surround sound engine (Steam Audio), from Deimos (AC2).
  *
- * Bridges AC2's EE 3D SE system (0x003E6B90, 63 slots) and camera/listener
- * transform (0x002B6080 / 0x003C3580 / 0x002B5A00) to the native 48 kHz host
- * mixer (mixer.cpp), supporting four output modes:
+ * Bridges the EE's 3D SE manager (63 slots, AC2's grown in AC3 and Silent
+ * Line: ObserveSeManager) and its listener to the native 48 kHz host mixer
+ * (mixer.cpp), supporting four output modes:
  *   - Stereo (Original): exact original 2-channel SPU2-equivalent mix.
  *   - Headphones (3D HRTF): Steam Audio binaural HRTF (2ch).
  *   - 5.1 Surround: Steam Audio 5.1 speaker panning + LFE + surround reverb (6ch).
@@ -14,7 +14,7 @@
  * built-in 3D VBAP/stereo panning if the shared library is absent.
  *
  * Coordinate convention:
- *   AC2 world space is right-handed Y-down (+X right, +Y down, +Z forward).
+ *   The games' world space is right-handed Y-down (+X right, +Y down, +Z forward).
  *   Steam Audio world space is right-handed Y-up (+X right, +Y up, -Z ahead).
  *   Mapping (x, y, z) -> (x, -y, -z) is a proper 180-degree X rotation
  *   (determinant +1) that preserves all distances, angles, and handedness.
@@ -30,7 +30,7 @@
 
 namespace layered::sound::spatial {
 
-constexpr u32 kSeSlotCount = 63;       // AC2 active SE slots at 0x003E6B90 (0..62)
+constexpr u32 kSeSlotCount = 63;       // the EE's 3D SE slots; an SE's id (FD id, FE id - 0x10000000) is its slot
 constexpr u32 kVoiceCount = 48;        // 2 SPU2 cores x 24 voices
 constexpr u32 kSampleRate = 48000;
 constexpr u32 kFrameSize = 256;        // 5.33 ms per Steam Audio processing block
@@ -50,19 +50,19 @@ struct Vec3 {
 };
 
 struct ListenerPose {
-    Vec3 origin_ac2;   // Camera eye in AC2 world coordinates
-    Vec3 ahead_ac2;    // Unit look-ahead direction in AC2 world
-    Vec3 up_ac2;       // Unit up direction in AC2 world (level = 0, -1, 0)
-    Vec3 right_ac2;    // Unit right direction in AC2 world
+    Vec3 origin;  // Listener position in world coordinates
+    Vec3 ahead;   // Unit look-ahead direction in world
+    Vec3 up;      // Unit up direction in world (level = 0, -1, 0)
+    Vec3 right;   // Unit right direction in world
     bool valid = false;
 };
 
 struct SeSlotInfo {
-    bool is_3d = false;      // True for mode 1 (one-shot 3D) and mode 2 (continuous 3D)
+    bool is_3d = false;      // True while the slot is positional (type 2, or fading out from it)
     bool tracked = false;    // True when pos_ptr should be re-read each frame
     u32 pos_ptr = 0;         // Guest RAM address of live float[3] position (0 if inline)
-    Vec3 pos_ac2;            // Last known world position in AC2 coordinates
-    float max_dist = 0.0f;   // AC2 audible radius
+    Vec3 pos;                // Last known world position
+    float max_dist = 0.0f;   // audible radius
     u32 generation = 0;      // Incremented on each new trigger of this slot
 };
 
@@ -80,23 +80,30 @@ bool SteamAudioLoaded();
 /* EE-side 3D sound hooks and listener pose updates (EE host thread). */
 void ResetSceneState();
 void UpdateListener(const ListenerPose& pose);
-void UpdateListenerFromAc2Camera(Vec3 eye_ac2, float yaw_rad, float pitch_rad, bool valid);
+void UpdateListenerFromCamera(Vec3 eye, float yaw_rad, float pitch_rad, bool valid);
 ListenerPose CurrentListener();
 
-void OnSlotTriggered(u32 slot, bool is_3d, bool tracked, u32 pos_ptr, Vec3 pos_ac2, float max_dist);
-void OnSlotUpdated(u32 slot, Vec3 pos_ac2);
+void OnSlotTriggered(u32 slot, bool is_3d, bool tracked, u32 pos_ptr, Vec3 pos, float max_dist);
+void OnSlotUpdated(u32 slot, Vec3 pos);
 void OnSlotStopped(u32 slot);
 void OnAllSlotsStopped();
 SeSlotInfo GetSlot(u32 slot);
 
-/* Convert a world-space source position in AC2 coordinates into a listener-
-   relative unit direction in Steam Audio coordinates (+X right, +Y up, -Z ahead)
-   plus the Euclidean distance in AC2 world units. */
-Vec3 ComputeRelativeDirection(const ListenerPose& listener, Vec3 source_ac2, float& out_distance);
+/* Convert a world-space source position into a listener-relative unit
+   direction in Steam Audio coordinates (+X right, +Y up, -Z ahead) plus the
+   Euclidean distance in world units. */
+Vec3 ComputeRelativeDirection(const ListenerPose& listener, Vec3 source, float& out_distance);
 
-/* Register EE overrides that observe AC2's 3D SE manager (0x00197EF8,
-   0x001979F0, 0x001985B8, 0x00197E80, 0x00198708, 0x00198A90, 0x001AA700). */
-void RegisterSpatialOverrides();
+/* AC3's and Silent Line's 3D SE manager: 63 slots of 0x80 bytes the EE's
+   sound tick walks (s8 active, s8 type: 2 positional, 100 fading; +4 the
+   position's address; +8 audible radius; +0x28 ticks since its start); the
+   tick leaves its listener at *config + 0xA0, its yaw at + 0xB0. `players`
+   >= 2 (split screen) makes the game drop positions, and so does this.
+   Read only: call after each tick, on the EE thread. */
+struct SeManager {
+    u32 slots, config, players;
+};
+void ObserveSeManager(const SeManager& m);
 
 /* Steam Audio DSP processor owned by the native mixer (EE host thread only).
    Processes one kFrameSize-sample mono block per active 3D voice and mixes it

@@ -32,6 +32,10 @@ Early bring-up (`v0.1.0-dev`), part of the **Nest Program** alongside
   AC3's FSIOPSND / FSIOPAPM / ACIOPSS and Silent Line's FSSD on top: title BGM,
   menu SE and movie audio play natively in both games. `LAYERED_SOUND_VM=1`
   runs the original IOP modules instead.
+- **Headphones (3D HRTF):** AUDIO > Output mode places the mission's sound
+  effects around the player with Steam Audio's HRTF (enemies, shots,
+  explosions, from the game's own 3D SE positions); music, radio and menus
+  stay as they were. Stereo (Original), the default, is unchanged.
 - **Widescreen:** the ASPECT setting (16:9, 21:9 or AUTO) gives Hor+ 3D in
   missions, cutscenes and the front end, with the HUD anchored to the corners
   (F10 moves each element) and menus kept at 4:3 in the centre. Movies stay

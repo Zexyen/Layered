@@ -25,6 +25,7 @@
 #include "ps2host/iop_vm.h"
 #include "ps2host/memory.h"
 #include "ps2host/run.h"
+#include "ps2host/settings.h"
 
 // Internal engine header (in engine/host/src) for capturing Spu2 reference output.
 #include "iop_vm_internal.h"
@@ -940,11 +941,11 @@ void BenchmarkNativeVsSpu2() {
 /* 10. 3D Spatial Audio & Surround Sound (Steam Audio HRTF, 5.1, 7.1)        */
 /* ------------------------------------------------------------------------- */
 void TestSpatialCoordinates() {
-    std::printf("[test] AC2 -> Steam Audio coordinate mapping\n");
+    std::printf("[test] World -> Steam Audio coordinate mapping\n");
     using namespace layered::sound::spatial;
 
-    // Camera at origin, yaw=0 (facing +Z in AC2), pitch=0 (level, -Y is up).
-    UpdateListenerFromAc2Camera({0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, true);
+    // Camera at origin, yaw=0 (facing +Z), pitch=0 (level, -Y is up).
+    UpdateListenerFromCamera({0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, true);
     const ListenerPose L0 = CurrentListener();
     Check(L0.valid, "listener pose valid");
 
@@ -952,24 +953,24 @@ void TestSpatialCoordinates() {
     const Vec3 d_front = ComputeRelativeDirection(L0, {0.0f, 0.0f, 10.0f}, dist);
     Check(std::fabs(dist - 10.0f) < 1e-4f && std::fabs(d_front.z + 1.0f) < 1e-4f &&
               std::fabs(d_front.x) < 1e-4f && std::fabs(d_front.y) < 1e-4f,
-          "AC2 +Z maps to Steam Audio -Z (ahead)");
+          "world +Z maps to Steam Audio -Z (ahead)");
 
     const Vec3 d_back = ComputeRelativeDirection(L0, {0.0f, 0.0f, -10.0f}, dist);
-    Check(std::fabs(d_back.z - 1.0f) < 1e-4f, "AC2 -Z maps to Steam Audio +Z (behind)");
+    Check(std::fabs(d_back.z - 1.0f) < 1e-4f, "world -Z maps to Steam Audio +Z (behind)");
 
     const Vec3 d_right = ComputeRelativeDirection(L0, {10.0f, 0.0f, 0.0f}, dist);
-    Check(std::fabs(d_right.x - 1.0f) < 1e-4f, "AC2 +X maps to Steam Audio +X (right)");
+    Check(std::fabs(d_right.x - 1.0f) < 1e-4f, "world +X maps to Steam Audio +X (right)");
 
     const Vec3 d_above = ComputeRelativeDirection(L0, {0.0f, -10.0f, 0.0f}, dist);
-    Check(std::fabs(d_above.y - 1.0f) < 1e-4f, "AC2 -Y (up) maps to Steam Audio +Y (above)");
+    Check(std::fabs(d_above.y - 1.0f) < 1e-4f, "world -Y (up) maps to Steam Audio +Y (above)");
 
-    // Camera turned +90 deg right (yaw = +pi/2, facing +X in AC2):
+    // Camera turned +90 deg right (yaw = +pi/2, facing +X):
     // world (0, 0, -10) is now directly to the listener's RIGHT!
     constexpr float kHalfPi = 1.57079632679f;
-    UpdateListenerFromAc2Camera({0.0f, 0.0f, 0.0f}, kHalfPi, 0.0f, true);
+    UpdateListenerFromCamera({0.0f, 0.0f, 0.0f}, kHalfPi, 0.0f, true);
     const Vec3 d_rot_right = ComputeRelativeDirection(CurrentListener(), {0.0f, 0.0f, -10.0f}, dist);
     Check(std::fabs(d_rot_right.x - 1.0f) < 1e-3f && std::fabs(d_rot_right.z) < 1e-3f,
-          "yaw=+90 deg places AC2 -Z directly to listener right");
+          "yaw=+90 deg places world -Z directly to listener right");
 }
 
 void TestSpatialHrtfAndSurround() {
@@ -985,14 +986,41 @@ void TestSpatialHrtfAndSurround() {
     const std::vector<u8> wave = MakeAdpcmWave(8, true, 1, 2);
     WriteIopBytes(iop_buf, wave.data(), u32(wave.size()));
 
-    auto render_pos = [&](spatial::AudioMode mode, spatial::Vec3 src_pos, bool is_3d, u16 pitch,
-                          u32& out_ch_seen) -> std::array<double, spatial::kMaxChannels> {
+    // `game`: the source and listener come from the EE's SE manager in guest RAM (ObserveSeManager), the
+    // listener at the origin turned by `yaw`, the source in slot 5 (keyed on as syn's KeyOn does).
+    auto render_pos = [&](spatial::AudioMode mode, spatial::Vec3 src_pos, bool is_3d, u16 pitch, u32& out_ch_seen,
+                          bool game = false, float yaw = 0.0f) -> std::array<double, spatial::kMaxChannels> {
         std::array<double, spatial::kMaxChannels> energy{};
         out_ch_seen = 0;
 
         spatial::ResetSceneState();
         spatial::SetAudioMode(mode);
-        spatial::UpdateListenerFromAc2Camera({0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, true);
+        spatial::UpdateListenerFromCamera({0.0f, 0.0f, 0.0f}, 0.0f, 0.0f, true);
+        u32 slot = 0;
+        if (game) {
+            ps2host::Memory& ee = ps2host::GuestMemory();
+            const auto f = [&](u32 at, float v) {
+                u32 bits;
+                std::memcpy(&bits, &v, 4);
+                ee.Write(at, bits, 4);
+            };
+            constexpr spatial::SeManager kSe{0x00200000u, 0x00210000u, 0x00210004u};
+            constexpr u32 kConfig = 0x00211000u, kPos = 0x00212000u;
+            slot = 5;
+            ps2host::SetSetting("audio_mode", spatial::AudioModeName(mode));  // (the feed syncs the mode from it)
+            ee.Write(kSe.config, kConfig, 4);
+            ee.Write(kSe.players, 1, 4);
+            for (u32 k = 0; k < 3; ++k) f(kConfig + 0xA0 + 4 * k, 0.0f);
+            f(kConfig + 0xB0, yaw);
+            for (u32 k = 0; k < spatial::kSeSlotCount; ++k) ee.Write(kSe.slots + k * 0x80, 0, 2);
+            const u32 at = kSe.slots + slot * 0x80;
+            ee.Write(at, 0x0201, 2);  // active, positional
+            ee.Write(at + 4, kPos, 4);
+            f(at + 8, 300.0f);
+            f(kPos, src_pos.x), f(kPos + 4, src_pos.y), f(kPos + 8, src_pos.z);
+            spatial::ObserveSeManager(kSe);
+            Check(spatial::GetSlot(slot).is_3d == is_3d, "SE manager feed: slot 5 positional");
+        }
 
         mixer::InitBackend(mixer::Backend::Native);
         mixer::ResetForTest();
@@ -1014,13 +1042,13 @@ void TestSpatialHrtfAndSurround() {
         mixer::UploadSampleData(0, 0, iop_buf, 0x5000, u32(wave.size()));
 
         if (is_3d) {
-            spatial::OnSlotTriggered(0, true, false, 0, src_pos, 100.0f);
-            mixer::SetVoiceSpatial(1, 0, true, 0, spatial::GetSlot(0).generation, src_pos.x, src_pos.y, src_pos.z);
+            if (!game) spatial::OnSlotTriggered(0, true, false, 0, src_pos, 100.0f);
+            const spatial::SeSlotInfo info = spatial::GetSlot(slot);
+            mixer::SetVoiceSpatial(1, 0, info.is_3d, u8(slot), info.generation, info.pos.x, info.pos.y, info.pos.z);
         } else {
             mixer::SetVoiceSpatial(1, 0, false, 0xFF, 0, 0.0f, 0.0f, 0.0f);
         }
         mixer::SetVoiceVolume(1, 0, 0x3000, 0x3000);
-        mixer::SetVoiceMonoVolume(1, 0, 0x3000);
         mixer::SetVoicePitch(1, 0, pitch);
         mixer::SetVoiceSample(1, 0, 0x5000);
         mixer::SetVoiceAdsr(1, 0, 0x000F, 0x1FC0);
@@ -1049,6 +1077,35 @@ void TestSpatialHrtfAndSurround() {
     std::printf("    HRTF left:  L=%.4f R=%.4f\n", hrtf_left[0], hrtf_left[1]);
     Check(hrtf_left[0] > hrtf_left[1] * 1.5 && hrtf_left[0] > 1e-4,
           "HRTF left-side emitter is louder in left ear");
+
+    // The game feed (AC3's and Silent Line's SE manager in EE RAM): a source on the listener's left,
+    // the same with the listener turned around (now on its right), one behind, and none in split screen.
+    const auto game_left = render_pos(spatial::AudioMode::Hrtf, {-20.0f, 0.0f, 0.0f}, true, 0x2000, ch, true);
+    std::printf("    game feed left: L=%.4f R=%.4f\n", game_left[0], game_left[1]);
+    Check(game_left[0] > game_left[1] * 1.5 && game_left[0] > 1e-4, "SE manager feed: a source at -X is in the left ear");
+    const auto game_turned = render_pos(spatial::AudioMode::Hrtf, {-20.0f, 0.0f, 0.0f}, true, 0x2000, ch, true, 3.14159265f);
+    std::printf("    game feed turned: L=%.4f R=%.4f\n", game_turned[0], game_turned[1]);
+    Check(game_turned[1] > game_turned[0] * 1.5, "SE manager feed: the listener turned around hears it on the right");
+    render_pos(spatial::AudioMode::Hrtf, {0.0f, 0.0f, -20.0f}, true, 0x2000, ch, true);
+    float behind_dist = 0.0f;
+    const spatial::Vec3 behind = spatial::ComputeRelativeDirection(spatial::CurrentListener(), spatial::GetSlot(5).pos, behind_dist);
+    Check(behind.z > 0.99f && std::fabs(behind_dist - 20.0f) < 1e-3f, "SE manager feed: a source at -Z is behind");
+    spatial::ObserveSeManager({0x00200000u, 0x00210000u, 0x00210004u});
+    ps2host::GuestMemory().Write(0x00210004u, 2, 4);
+    spatial::ObserveSeManager({0x00200000u, 0x00210000u, 0x00210004u});
+    Check(!spatial::GetSlot(5).is_3d && !spatial::CurrentListener().valid, "SE manager feed: split screen has no 3D");
+
+    // The setting: audio_mode, read live.
+    Check(spatial::ParseAudioMode("hrtf") == spatial::AudioMode::Hrtf &&
+              spatial::ParseAudioMode("stereo") == spatial::AudioMode::Stereo &&
+              spatial::ParseAudioMode("") == spatial::AudioMode::Stereo,
+          "audio_mode parses");
+    ps2host::SetSetting("audio_mode", "hrtf");
+    spatial::SyncModeFromSettings();
+    Check(spatial::ActiveMode() == spatial::AudioMode::Hrtf, "audio_mode=hrtf switches live");
+    ps2host::SetSetting("audio_mode", "stereo");
+    spatial::SyncModeFromSettings();
+    Check(spatial::ActiveMode() == spatial::AudioMode::Stereo, "audio_mode=stereo switches back");
 
     // 2. 5.1 Surround (6 channels: FL, FR, FC, LFE, BL, BR).
     const auto s51_front = render_pos(spatial::AudioMode::Surround51, {0.0f, 0.0f, 20.0f}, true, 0x1000, ch);

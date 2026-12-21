@@ -158,6 +158,8 @@ class Validation(unittest.TestCase):
         self.bad("bind.keyboard.game.cross", "F9")
         self.bad("texture_pack_dir", "two\nlines")
         self.bad("master_volume", "\u0668\u0660")          # (Arabic-Indic 80: the engine's atoi reads 0)
+        ok(self.catalog, "audio_mode", "hrtf")
+        self.bad("audio_mode", "surround_51")              # (the host's output is stereo only)
 
     def test_catalog_has_only_what_layered_reads(self):
         titles = [t["title"] for t in self.catalog["tabs"]]
@@ -171,7 +173,7 @@ class Validation(unittest.TestCase):
                     self.assertTrue(row["key"].startswith("bind.keyboard.game."), row["key"])
                     self.assertTrue(row["default"] == "NONE" or row["default"] in self.catalog["key_names"].values())
         rows = affogato.catalog_rows(self.catalog)
-        for dropped in ("native_renderer", "hud_layout", "menu_layout", "hd_fonts", "audio_mode", "controller_layout",
+        for dropped in ("native_renderer", "hud_layout", "menu_layout", "hd_fonts", "controller_layout",
                         "mouse_look", "button_prompts", "update_check", "ac2_save_dir", "bind.keyboard.play.up",
                         "renderer", "vu_fast"):
             self.assertNotIn(dropped, rows)

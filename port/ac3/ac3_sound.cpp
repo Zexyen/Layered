@@ -13,6 +13,9 @@
  *
  * Its acvag (0x2000..0x2090) is the mission radio voices, vag.cpp's.
  *
+ * The 3D SE manager's tick (0x00137AF8) is observed for the headphone (HRTF)
+ * mode: spatial.h's ObserveSeManager.
+ *
  * LAYERED_SOUND_VM=1 runs the original IOP modules in the interpreter
  * instead, with ACIOPSS a stub (it needs cdvdman#37 sceCdCallback).
  */
@@ -23,10 +26,16 @@
 
 #include "sound/mixer.h"
 #include "sound/sound.h"
+#include "sound/spatial.h"
 
 #include "ps2host/host.h"
 #include "ps2host/iop_sound.h"
 #include "ps2host/iop_vm.h"
+#include "ps2rt/generated.h"
+
+namespace layered_ac3 {
+void F_00137AF8(lifted::Context& c);
+}
 
 namespace layered {
 namespace {
@@ -107,6 +116,13 @@ std::vector<u8> AciopssRpc(u32 procedure, const std::vector<u8>& data) {
     return Reply(0);
 }
 
+constexpr u32 kGp = 0x005F59F0u;
+
+void SeTick(lifted::Context& c) {
+    layered_ac3::F_00137AF8(c);
+    sound::spatial::ObserveSeManager({0x004B2B80u, kGp - 0x54B8u, kGp - 0x422Cu});
+}
+
 }  // namespace
 
 void RegisterAc3Sound() {
@@ -122,6 +138,8 @@ void RegisterAc3Sound() {
     }
     sound::RegisterNativeSound();
     ps2host::RegisterRpcServer(0x3000u, AciopssRpc);
+    sound::spatial::InitFromSettings();
+    ps2host::Override(0x00137AF8u, SeTick, "AC3 3D sound: SE positions and listener after the SE tick");
 }
 
 }  // namespace layered
