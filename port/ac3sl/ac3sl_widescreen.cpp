@@ -4,7 +4,7 @@ namespace layered_ac3sl {
 void F_0031D950(lifted::Context& c);
 void F_00193F40(lifted::Context& c);
 void F_002992A8(lifted::Context& c);
-void F_001477A0(lifted::Context& c);
+void F_00147AB0(lifted::Context& c);
 void F_00189A80(lifted::Context& c);
 void F_00189BE8(lifted::Context& c);
 void F_001F76C0(lifted::Context& c);
@@ -38,7 +38,6 @@ void ViewScreenMatrix(lifted::Context& c) {
 }
 void CullFrustum(lifted::Context& c) { widescreen::CullFrustum(c, F_00193F40, 0x0059CF18u); }   // gp-0x50D8
 void Movie(lifted::Context& c) { widescreen::Movie(c, F_002992A8); }
-void Movie2(lifted::Context& c) { widescreen::Movie(c, F_001477A0); }
 void SendSpr(lifted::Context& c) { widescreen::Send(c, F_00189A80); }
 void SendRam(lifted::Context& c) { widescreen::Send(c, F_00189BE8); }
 void MenuSend(lifted::Context& c) { widescreen::MenuSend(c, F_001F76C0, 0x0059D760u, 0x0059D768u); }
@@ -64,7 +63,7 @@ void RegisterAc3SlWidescreen() {
     ps2host::Override(0x0031D950u, ViewScreenMatrix, "Silent Line widescreen: Hor+ projection (sceVu0ViewScreenMatrix)");
     ps2host::Override(0x00193F40u, CullFrustum, "Silent Line widescreen: cull frustum for the wider view");
     ps2host::Override(0x002992A8u, Movie, "Silent Line widescreen: movies at 4:3");
-    ps2host::Override(0x001477A0u, Movie2, "Silent Line widescreen: movies at 4:3 (second player)");
+    ps2host::Override(0x00147AB0u, ScopedOverride<0x00147AB0u, F_00147AB0, Draw::kMenu>, "Silent Line widescreen: embedded MPEG sprite");
     ps2host::Override(0x00189A80u, SendSpr, "Silent Line widescreen: 2D GIF send (scratchpad)");
     ps2host::Override(0x00189BE8u, SendRam, "Silent Line widescreen: 2D GIF send (RAM)");
     ps2host::Override(0x001F76C0u, MenuSend, "Silent Line widescreen: menu 2D GIF send");

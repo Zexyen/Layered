@@ -203,6 +203,13 @@ target_include_directories(layered_sound_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}
 target_link_libraries(layered_sound_tests PRIVATE ps2host steamaudio_headers)
 ps2_copy_steam_audio_runtime(layered_sound_tests)
 
+# port/fmv.cpp's column-major IPU macroblock packing:
+#   cmake --build <dir> --target layered_fmv_tests && <dir>/layered_fmv_tests
+add_executable(layered_fmv_tests EXCLUDE_FROM_ALL
+    ${CMAKE_CURRENT_LIST_DIR}/port/fmv.cpp ${CMAKE_CURRENT_LIST_DIR}/port/test_fmv.cpp)
+target_include_directories(layered_fmv_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
+target_link_libraries(layered_fmv_tests PRIVATE ps2host)
+
 # port/high_fps.cpp's blending and camera cuts:
 #   cmake --build <dir> --target layered_high_fps_tests && <dir>/layered_high_fps_tests
 add_executable(layered_high_fps_tests EXCLUDE_FROM_ALL

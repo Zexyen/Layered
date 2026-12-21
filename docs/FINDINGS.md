@@ -112,11 +112,18 @@ Deimos's no-shake fix):
 | `sceMpegReset` | `0x002E96C0` | `0x003208A0` |
 | `sceMpegAddCallback` | `0x002E9768` | `0x00320950` |
 | FMV GIF field kick | `0x00162E28` | `0x00298C10` |
+| Embedded `.m2v` Init / Decode / Upload / Draw / Close / Reset | `0x001D42F8` / `0x001D44C0` / `0x001D4578` / `0x001D45F8` / `0x001D47A0` / `0x001D47E8` | `0x001477A0` / `0x00147978` / `0x00147A30` / `0x00147AB0` / `0x00147C50` / `0x00147C98` |
+| Embedded `.m2v` `sceMpeg` struct / active flag | `0x0070A520` / `0x005F0B40` | `0x005C3910` / `0x0059C9A8` |
 
 The games demux PSS themselves (mpegstr style) and feed the IPU over DMA4, so
 no demux functions are hooked. Movie audio goes through `SDRDRV`
-(`0x80000701`). The second, callback-less movie player (AC3 `0x001D42F8`, SL
-`0x001477A0`, likely the title, mission and PV movies) has not been run yet.
+(`0x80000701`). Mail video attachments and AC3's embedded logo loop use a
+separate in-memory `.m2v` texture player (`ac_mpeg`), not a blocking
+fullscreen movie player: `port/fmv.cpp` (`RegisterEmbeddedMpeg`) decodes it
+natively into the guest image buffer as column-major 16x16 RGBA32 macroblocks
+(alpha `0x80`) with a 0-based `mp->frameCount` (preserving `mp->width` /
+`mp->height` on `Reset` so AC3's same-frame upload and draw work), keeping the
+fullscreen GPU YUV420 presenter strictly for `mpegstr` FMVs.
 
 ## Widescreen
 
@@ -147,7 +154,8 @@ markers) brought to 4:3 about the marker's projected point where it is known
 | MESSAGE box | `0x0013E4E8` | `0x002F1DF8` |
 | 3D markers (lock boxes, LOCK) | `0x002725A0`, `0x00158D58`, `0x0012B130` | `0x001A79C0` |
 | Lock-marker loop (entry stride 0x80; its point projected by `0x00189C48` from ra `0x002ED238`, smoothed GS x/y kept at entry+0x70/+0x74) | | `0x002ED170` |
-| Blocking movie players (4:3 while playing) | `0x00161018`, `0x001D42F8` | `0x002992A8`, `0x001477A0` |
+| Blocking movie players (4:3 while playing) | `0x00161018` | `0x002992A8` |
+| Embedded `.m2v` sprite draw (`Draw::kMenu`, e.g. Mail video) | `0x001D45F8` | `0x00147AB0` |
 
 The FCS lock box is left as drawn: in the 16:9 runs it narrows by 3/4 with
 the Hor+ projection in both games (SL's `F_002EDB20` under `0x001A79C0`, AC3's
