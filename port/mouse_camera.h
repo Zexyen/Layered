@@ -43,6 +43,7 @@ struct MouseCameraConfig {
     u32 ac_pos_off = 0x50u;
     u32 ac_yaw_off = 0x64u;
     u32 ac_yaw_vel_off = 0xA8u;
+    u32 ac_fcs_off = 0;              // AC -> FCS struct (0x100 AC3, 0xC0 SL)
     u32 ac_key_table_off = 0;
     u32 ac_cam_y_off = 0;
     u32 ac_idle_timer_off = 0;
@@ -142,6 +143,7 @@ void ConfigureMouseCamera(const MouseCameraConfig& config);
 /* Guest hook entry points invoked by the per-game overrides. */
 void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
+void OnReticleDraw(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnPauseMenu(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnMapScreen(lifted::Context& c, void (*orig)(lifted::Context&));
 

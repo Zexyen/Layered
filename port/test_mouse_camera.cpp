@@ -178,6 +178,7 @@ layered::MouseCameraConfig MakeAc3Config() {
     cfg.ra_live_input = 0x0026FC60u;
     cfg.ac_array_base = 0x004F50A0u;
     cfg.ac_stride = 0x2EC0u;
+    cfg.ac_fcs_off = 0x100u;
     cfg.ac_key_table_off = 0x740u;
     cfg.ac_cam_y_off = 0xCD0u;
     cfg.ac_idle_timer_off = 0xD14u;
@@ -200,6 +201,7 @@ layered::MouseCameraConfig MakeSlConfig() {
     cfg.ra_live_input = 0x001A76F8u;
     cfg.ac_array_base = 0x003402C0u;
     cfg.ac_stride = 0x22A0u;
+    cfg.ac_fcs_off = 0xC0u;
     cfg.ac_key_table_off = 0x700u;
     cfg.ac_cam_y_off = 0xC54u;
     cfg.ac_idle_timer_off = 0xC5Cu;
@@ -420,6 +422,69 @@ void TestEndToEndGameConfig(const layered::MouseCameraConfig& cfg) {
     g_mem->Write(ac + cfg.ac_idle_timer_off, 77u, 4);
     step(20.0f, 0.0f, 0u, 0u, 0.0f);  // also releases LMB suppression
     CHECK(g_mem->Read(ac + cfg.ac_idle_timer_off, 4) == 77u);
+
+    // Reticle draw alignment (issue #9): F_001274B0 (AC3) / F_002EDB20 (SL)
+    // projects current ac->yaw/pitch through the previous step's ViewProj
+    // matrix. OnReticleDraw must subtract the current step's mouse delta for
+    // the local AC so the lock box stays aligned with the displayed camera.
+    auto draw_reticle = [&](u32 fcs_addr, float pitch_in, float yaw_plus_pi_in, float* pitch_out,
+                            float* yaw_out) {
+        static float s_seen_pitch = 0.0f;
+        static float s_seen_yaw = 0.0f;
+        lifted::Context rc{};
+        rc.r[4] = fcs_addr;
+        std::memcpy(&rc.f[12], &pitch_in, sizeof pitch_in);
+        std::memcpy(&rc.f[13], &yaw_plus_pi_in, sizeof yaw_plus_pi_in);
+        layered::OnReticleDraw(rc, [](lifted::Context& c) {
+            std::memcpy(&s_seen_pitch, &c.f[12], sizeof s_seen_pitch);
+            std::memcpy(&s_seen_yaw, &c.f[13], sizeof s_seen_yaw);
+        });
+        *pitch_out = s_seen_pitch;
+        *yaw_out = s_seen_yaw;
+    };
+
+    {
+        const float yaw_prev = ReadF32(ac + cfg.ac_yaw_off);
+        const float pitch_prev = ReadF32(ac + cfg.ac_pitch_off);
+        step(40.0f, -20.0f, 0u, 0u, 0.0f);
+        const float yaw_now = ReadF32(ac + cfg.ac_yaw_off);
+        const float pitch_now = ReadF32(ac + cfg.ac_pitch_off);
+        const float yaw_now_plus_pi = layered::WrapAnglePi(yaw_now + kPi);
+        const float yaw_prev_plus_pi = layered::WrapAnglePi(yaw_prev + kPi);
+
+        // Local AC reticle aligns back to (pitch_prev, yaw_prev + pi).
+        float got_pitch = 0.0f, got_yaw = 0.0f;
+        draw_reticle(ac + cfg.ac_fcs_off, pitch_now, yaw_now_plus_pi, &got_pitch, &got_yaw);
+        CHECK_NEAR(got_pitch, pitch_prev, 1e-5f);
+        CHECK_NEAR(layered::WrapAnglePi(got_yaw - yaw_prev_plus_pi), 0.0f, 1e-5f);
+
+        // High-FPS skipped frame (no new step): reticle stays aligned to step N-1.
+        draw_reticle(ac + cfg.ac_fcs_off, pitch_now, yaw_now_plus_pi, &got_pitch, &got_yaw);
+        CHECK_NEAR(got_pitch, pitch_prev, 1e-5f);
+        CHECK_NEAR(layered::WrapAnglePi(got_yaw - yaw_prev_plus_pi), 0.0f, 1e-5f);
+
+        // Other AC's FCS pointer is never modified.
+        draw_reticle(ac + cfg.ac_stride + cfg.ac_fcs_off, pitch_now, yaw_now_plus_pi, &got_pitch, &got_yaw);
+        CHECK_NEAR(got_pitch, pitch_now, 1e-5f);
+        CHECK_NEAR(got_yaw, yaw_now_plus_pi, 1e-5f);
+
+        // Next step with zero mouse delta passes current pose untouched.
+        step(0.0f, 0.0f, 0u, 0u, 0.0f);
+        draw_reticle(ac + cfg.ac_fcs_off, pitch_now, yaw_now_plus_pi, &got_pitch, &got_yaw);
+        CHECK_NEAR(got_pitch, pitch_now, 1e-5f);
+        CHECK_NEAR(got_yaw, yaw_now_plus_pi, 1e-5f);
+
+        // Yaw wraparound across +/-pi and pitch clamp saturation both align cleanly.
+        WriteF32(ac + cfg.ac_yaw_off, kPi - 0.05f);
+        WriteF32(ac + cfg.ac_pitch_off, 1.15f);
+        step(80.0f, -200.0f, 0u, 0u, 0.0f);  // yaw wraps past +pi, pitch hits +1.1781 clamp
+        const float wrapped_yaw = ReadF32(ac + cfg.ac_yaw_off);
+        const float clamped_pitch = ReadF32(ac + cfg.ac_pitch_off);
+        draw_reticle(ac + cfg.ac_fcs_off, clamped_pitch, layered::WrapAnglePi(wrapped_yaw + kPi),
+                     &got_pitch, &got_yaw);
+        CHECK_NEAR(got_pitch, 1.15f, 1e-5f);
+        CHECK_NEAR(layered::WrapAnglePi(got_yaw - layered::WrapAnglePi((kPi - 0.05f) + kPi)), 0.0f, 1e-5f);
+    }
 
     // LMB, RMB, MMB, and Wheel inject live custom Key Assign masks.
     step(0.0f, 0.0f, 1u, 1u, 0.0f);
