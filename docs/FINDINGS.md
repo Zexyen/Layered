@@ -174,6 +174,32 @@ the same `InlineScopedOverride`.
 Known gaps: the shop was checked at 16:9 in a real window (fine); the garage,
 pause menus and VS split screen were not.
 
+Menu UI alignment & HD texture fixes over 4:3 (issue #5):
+- **PATH 2 menu sprites (`EnableMenuPath2`)**: both games emit the shop/assembly
+  part-preview backdrop and Z-buffer clear (`prim = 0x156`, `FST=1`) over VIF1
+  DIRECT (PATH 2), bypassing `MenuSend`. A persistent-`XYOFFSET_1/2` PATH 2
+  filter places only `FST=1` textured 2D sprites on the `(1728, 1936)` screen
+  field and skips offscreen `(2016, 2016)` envmap draws.
+- **3D menu floor shadow double-scale**: the AC's soft floor shadow
+  (`prim = 0x5C`, `FST=0`, perspective `Q != 1`) is already projected by the
+  widened 3D menu camera before `MenuSend` submits it; `Draw::kMenu` now skips
+  non-sprite primitives with perspective `Q` so X is not scaled twice, while
+  still placing 2D UV triangles (`0x14C`, `0x15C`).
+- **Half-texel sprite UV normalization (`NormalizeSpriteUv`)**: hundreds of 2D
+  sprites specify `u = I+0.5 .. J+0.5` (and menu font foregrounds `v0` ending
+  in `.25`, `v1` ending in `.50`), which wrap/bleed under `REPEAT` once
+  widescreen shrinks X (`tex_per_px > 1.05`). Subtracting `0.5` texel (8 units
+  in 10.4 fixed point) for placed multi-texel `FST=1` sprites removes the
+  hairline fringes and keeps HD texture sampling aligned.
+- **HD UI atlas cleanup (`port/prompts.cpp`)**: when built-in HD texture
+  upscaling is active without a user texture pack, three shared 256x256 atlases
+  get cell-clamped alpha-weighted 4x overrides (toggled live with `Tab`):
+  the menu font `344246b9d5b735c2` (strips opaque green margin filler and
+  clamps per glyph cell), menu chrome `cc95c7ca3d7eec81` (clamps sub-region
+  seams including PlayStation prompts without replacing the PS button strip),
+  and AC3 selection glow `a0d0943a0ba42210` (clamps `x=96` and `y=192` splits
+  so wrap-around text cannot bleed into the glow box).
+
 ## Native sound
 
 `port/sound/` is Deimos's native sound core (FSIOPSND, FSIOPAPM, SDRDRV, ADS,

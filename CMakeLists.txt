@@ -232,3 +232,10 @@ target_include_directories(layered_mouse_tests PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/port
     ${CMAKE_CURRENT_LIST_DIR}/engine/host/include
     ${CMAKE_CURRENT_LIST_DIR}/engine/runtime/include)
+
+# port/widescreen.cpp's GIF packet placement and UV normalization:
+#   cmake --build <dir> --target layered_widescreen_tests && <dir>/layered_widescreen_tests
+add_executable(layered_widescreen_tests EXCLUDE_FROM_ALL
+    ${CMAKE_CURRENT_LIST_DIR}/port/widescreen.cpp ${CMAKE_CURRENT_LIST_DIR}/port/test_widescreen.cpp)
+target_include_directories(layered_widescreen_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
+target_link_libraries(layered_widescreen_tests PRIVATE ps2host)

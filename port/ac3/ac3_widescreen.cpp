@@ -65,6 +65,7 @@ void RegisterAc3Widescreen() {
     // The briefing's emitters write the GIF's DMA registers themselves.
     ps2host::Override(0x0013B208u, InlineScopedOverride<0x0013B208u, F_0013B208, Draw::kMenu>, "AC3 widescreen: briefing");
     widescreen::SetHudGame(kHudAnchors, std::size(kHudAnchors));
+    widescreen::EnableMenuPath2();
 }
 
 }  // namespace layered

@@ -50,6 +50,11 @@ constexpr const char* kLargeButtonAtlasName = "df406aed23f1e190-a7f0b9a233259ebc
 /* Texture memory hash of the shared 256x256 menu chrome + header button strip. */
 constexpr std::uint64_t kMenuChromeTextureHash = 0xcc95c7ca3d7eec81ULL;
 
+/* Texture memory hashes of the shared 256x256 PSMT4 UI/font atlases cleaned up
+   when built-in HD texture upscaling is active (no user texture pack). */
+constexpr std::uint64_t kMenuFontTextureHash = 0x344246b9d5b735c2ULL;
+constexpr std::uint64_t kAc3GlowTextureHash = 0xa0d0943a0ba42210ULL;
+
 /* Parses the "button_prompts" setting string ("auto", "playstation", "xbox",
    "switch", "keyboard"). Unrecognized values fall back to kAuto. */
 PromptMode ParsePromptMode(const std::string& value);
@@ -81,6 +86,11 @@ std::vector<std::uint32_t> RenderMenuButtonStripPixels(PromptStyle style, const 
    upscaled to `256*scale` x `256*scale` RGBA8 (GS alpha 0x80 = opaque). */
 std::vector<std::uint32_t> CompositeMenuChromeAtlas(const std::vector<std::uint32_t>& base_256x256, PromptStyle style,
                                                     const ps2host::bindings::Table& keys, int scale = 4);
+
+/* Clean cell-clamped upscalers for the shared 256x256 PSMT4 menu font and AC3
+   selection glow atlases (GS alpha 0x80 = opaque). */
+std::vector<std::uint32_t> UpscaleMenuFontAtlas(const std::vector<std::uint32_t>& base_256x256, int scale = 4);
+std::vector<std::uint32_t> UpscaleAc3GlowAtlas(const std::vector<std::uint32_t>& base_256x256, int scale = 4);
 
 /* Called from settings_panel.cpp, launcher.cpp, and the pad/controller hooks
    when the user interacts via keyboard/mouse or a controller, rebinds keys,

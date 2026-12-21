@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -52,16 +53,28 @@ struct Scope {
     u32 context = 0, object = 0;
     u32 anchor = 0;     // kMarker: guest address of the marker's GS x, y (s32 each), 0 for none
     bool backdrop_art = false;  // full-screen art is a backdrop (stretched), not a 4:3 picture
+    bool path2_sprites_only = false;  // PATH 2 filter: only place FST=1 textured 2D sprites
 };
 Scope g_scope;
 bool g_inline = false;      // the scope kicks the GIF's DMA itself: placed by the PATH3 filter
 bool g_sending = false;     // inside SendPlaced: placed already
+std::mutex g_path2_mutex;
+int g_path2_ofx[2] = {kOfx, kOfx};
+int g_path2_ofy[2] = {kOfy, kOfy};
+
+struct UvRef {
+    u32* word_u = nullptr;
+    u32* word_v = nullptr;
+    bool v_high = false;    // A+D / REGLIST UV: u and v in one word
+    int u = 0, v = 0;
+};
 
 struct Vertex {
     u32* word_x;
     u32* word_y;
     bool y_high;    // A+D / REGLIST XYZ: x and y in one word
     int x, y;
+    UvRef uv;
 };
 
 void SetX(const Vertex& v, int x) { *v.word_x = (*v.word_x & 0xFFFF0000u) | u32(std::clamp(x, 0, 0xFFFF)); }
@@ -69,12 +82,46 @@ void SetY(const Vertex& v, int y) {
     const u32 c = u32(std::clamp(y, 0, 0xFFFF));
     *v.word_y = v.y_high ? (*v.word_y & 0x0000FFFFu) | (c << 16) : (*v.word_y & 0xFFFF0000u) | c;
 }
+void SetU(const UvRef& uv, int u) {
+    *uv.word_u = (*uv.word_u & ~0x3FFFu) | u32(std::clamp(u, 0, 0x3FFF));
+}
+void SetV(const UvRef& uv, int v) {
+    const u32 c = u32(std::clamp(v, 0, 0x3FFF));
+    *uv.word_v = uv.v_high ? (*uv.word_v & ~(0x3FFFu << 16)) | (c << 16) : (*uv.word_v & ~0x3FFFu) | c;
+}
+
+/* Removes PS2's +0.5 texel offset on multi-texel FST=1 sprites so shrinking X
+   over 4:3 (tex_per_px > 1.05) does not wrap or sample adjacent atlas cells. */
+void NormalizeSpriteUv(const std::vector<Vertex>& verts, u32 prim) {
+    if ((prim & 0x117u) != 0x116u) return;
+    for (std::size_t i = 0; i + 1 < verts.size(); i += 2) {
+        const UvRef& a = verts[i].uv;
+        const UvRef& b = verts[i + 1].uv;
+        if (a.word_u && b.word_u && a.word_u != b.word_u &&
+            std::abs(b.u - a.u) >= 16 && (a.u & 15) == 8 && (b.u & 15) == 8) {
+            SetU(a, a.u - 8);
+            SetU(b, b.u - 8);
+        }
+        if (a.word_v && b.word_v && a.word_v != b.word_v) {
+            const bool half_both = std::abs(b.v - a.v) >= 16 && (a.v & 15) == 8 && (b.v & 15) == 8;
+            const bool font_v = b.v > a.v && (a.v & 15) == 4 && (b.v & 15) == 8 && a.v >= 8;
+            if (half_both || font_v) {
+                SetV(a, a.v - 8);
+                SetV(b, b.v - 8);
+            }
+        }
+    }
+}
 
 int About(int x, int centre, float k) { return int(std::lround(centre + (x - centre) * k)); }
 
 /* One primitive group (same PRIM and texture) placed. */
-void Place(const std::vector<Vertex>& verts, const Scale& s, const Scope& scope, u32 prim) {
+void Place(const std::vector<Vertex>& verts, const Scale& s, const Scope& scope, u32 prim, bool persp_q) {
     if (verts.empty()) return;
+    if (scope.path2_sprites_only && (prim & 0x117u) != 0x116u) return;
+    // Menus project the AC's floor shadow (FST=0, Q != 1) with the already-widened
+    // 3D menu camera and submit it through MenuSend; leave it alone so X is not scaled twice.
+    if (scope.draw == Draw::kMenu && (prim & 7u) != 6u && persp_q) return;
     int x0 = verts[0].x, x1 = x0, y0 = verts[0].y, y1 = y0;
     for (const auto& v : verts) {
         x0 = std::min(x0, v.x), x1 = std::max(x1, v.x);
@@ -111,6 +158,7 @@ void Place(const std::vector<Vertex>& verts, const Scale& s, const Scope& scope,
                 SetY(verts[j], About(verts[j].y, cy, s.sy));
             }
         }
+        NormalizeSpriteUv(verts, prim);
         return;
     }
 
@@ -132,6 +180,7 @@ void Place(const std::vector<Vertex>& verts, const Scale& s, const Scope& scope,
         if (s.sx < 1.0f) SetX(v, ps2host::hud::PlaceGs(v.x, kCentreX, kHalfX, s.sx, anchor));
         if (s.sy < 1.0f) SetY(v, About(v.y, kCentreY, s.sy));
     }
+    NormalizeSpriteUv(verts, prim);
 }
 
 /* SCISSOR_1/2 of a clipped panel, brought in about the middle like the 2D. */
@@ -149,16 +198,31 @@ u64 PlaceScissor(u64 v, const Scale& s) {
 }
 
 /* Walks a GIF packet (tags, PACKED, REGLIST, IMAGE) placing its vertices. */
-void Rewrite(u32* words, u32 qwords, const Scale& s, const Scope& scope) {
+void Rewrite(u32* words, u32 qwords, const Scale& s, const Scope& scope,
+             int* ofx_state = nullptr, int* ofy_state = nullptr) {
     static thread_local std::vector<Vertex> group;
     group.clear();
-    int ofx = kOfx, ofy = kOfy;
+    int local_ofx[2] = {kOfx, kOfx};
+    int local_ofy[2] = {kOfy, kOfy};
+    int* ofx = ofx_state ? ofx_state : local_ofx;
+    int* ofy = ofy_state ? ofy_state : local_ofy;
     u32 prim = 0;
+    UvRef cur_uv{};
+    float q_cur = 1.0f;
+    bool group_persp_q = false;
     auto flush = [&] {
-        if (ofx == kOfx && ofy == kOfy) Place(group, s, scope, prim);
+        const int ctxt = int((prim >> 9) & 1u);
+        if ((ofx[ctxt] & ~15) == kOfx && (ofy[ctxt] & ~15) == kOfy) Place(group, s, scope, prim, group_persp_q);
         group.clear();
+        cur_uv = {};
+        group_persp_q = false;
     };
     auto is_xyz = [](u32 reg) { return reg == 0x4u || reg == 0x5u || reg == 0xCu || reg == 0xDu; };
+    auto note_q = [&] {
+        if ((prim & 0x10u) != 0 && (prim & 0x100u) == 0 && q_cur != 0.0f && std::fabs(q_cur - 1.0f) > 1e-4f) {
+            group_persp_q = true;
+        }
+    };
 
     u32 qi = 0;
     while (qi < qwords) {
@@ -185,12 +249,24 @@ void Rewrite(u32* words, u32 qwords, const Scale& s, const Scope& scope) {
                     u32* q = words + qi * 4;
                     const u32 reg = u32(regs >> (4 * r) & 0xF);
                     if (is_xyz(reg)) {
-                        group.push_back({&q[0], &q[1], false, int(q[0] & 0xFFFF), int(q[1] & 0xFFFF)});
+                        group.push_back({&q[0], &q[1], false, int(q[0] & 0xFFFF), int(q[1] & 0xFFFF), cur_uv});
+                        cur_uv = {};
+                        note_q();
+                    } else if (reg == 0x2u) {     // ST (q[2] is internal Q)
+                        q_cur = Bits(q[2]);
+                    } else if (reg == 0x3u) {     // UV
+                        cur_uv = {&q[0], &q[1], false, int(q[0] & 0x3FFFu), int(q[1] & 0x3FFFu)};
                     } else if (reg == 0xEu) {     // A+D
                         const u32 addr = q[2] & 0xFF;
                         const u64 val = u64(q[0]) | u64(q[1]) << 32;
                         if (is_xyz(addr)) {
-                            group.push_back({&q[0], &q[0], true, int(q[0] & 0xFFFF), int(q[0] >> 16)});
+                            group.push_back({&q[0], &q[0], true, int(q[0] & 0xFFFF), int(q[0] >> 16), cur_uv});
+                            cur_uv = {};
+                            note_q();
+                        } else if (addr == 0x01u) {
+                            q_cur = Bits(q[1]);
+                        } else if (addr == 0x03u) {
+                            cur_uv = {&q[0], &q[0], true, int(q[0] & 0x3FFFu), int((q[0] >> 16) & 0x3FFFu)};
                         } else if (addr == 0x00u) {
                             flush();
                             prim = u32(val & 0x7FF);
@@ -198,8 +274,10 @@ void Rewrite(u32* words, u32 qwords, const Scale& s, const Scope& scope) {
                             flush();
                         } else if (addr == 0x18u || addr == 0x19u) {
                             flush();
-                            ofx = int(q[0] & 0xFFFF), ofy = int(q[1] & 0xFFFF);
-                        } else if ((addr == 0x40u || addr == 0x41u) && scope.draw != Draw::kMarker) {
+                            const int c = int(addr - 0x18u);
+                            ofx[c] = int(q[0] & 0xFFFF), ofy[c] = int(q[1] & 0xFFFF);
+                        } else if ((addr == 0x40u || addr == 0x41u) && scope.draw != Draw::kMarker &&
+                                   !scope.path2_sprites_only) {
                             const u64 placed = PlaceScissor(val, s);
                             q[0] = u32(placed), q[1] = u32(placed >> 32);
                         }
@@ -219,7 +297,13 @@ void Rewrite(u32* words, u32 qwords, const Scale& s, const Scope& scope) {
                 const u32 reg = u32(regs >> (4 * (i % nreg)) & 0xF);
                 u32* d = base + i * 2;
                 if (is_xyz(reg)) {
-                    group.push_back({&d[0], &d[0], true, int(d[0] & 0xFFFF), int(d[0] >> 16)});
+                    group.push_back({&d[0], &d[0], true, int(d[0] & 0xFFFF), int(d[0] >> 16), cur_uv});
+                    cur_uv = {};
+                    note_q();
+                } else if (reg == 0x1u) {
+                    q_cur = Bits(d[1]);
+                } else if (reg == 0x3u) {
+                    cur_uv = {&d[0], &d[0], true, int(d[0] & 0x3FFFu), int((d[0] >> 16) & 0x3FFFu)};
                 } else if (reg == 0x0u) {
                     flush();
                     prim = d[0] & 0x7FF;
@@ -346,6 +430,32 @@ void InlineScoped(lifted::Context& c, ps2host::GuestFunction original, Draw draw
     original(c);
     g_scope = saved_scope;
     g_inline = saved;
+}
+
+void EnableMenuPath2() {
+    static const bool installed = [] {
+        ps2host::SetPath2FilterActive([] { return Current().active(); });
+        ps2host::SetPath2Filter([](u32* words, u32 count, u32) {
+            const Scale s = Current();
+            if (!s.active()) return;
+            std::lock_guard<std::mutex> lock(g_path2_mutex);
+            Rewrite(words, count / 4, s, Scope{Draw::kMenu, 0, 0, 0, false, true}, g_path2_ofx, g_path2_ofy);
+        });
+        return true;
+    }();
+    (void)installed;
+}
+
+void RewritePacketForTest(u32* words, u32 qwords, float sx, float sy, Draw draw, bool backdrop_art) {
+    Scale s{sx, sy};
+    if (!s.active()) return;
+    Rewrite(words, qwords, s, Scope{draw, 0, 0, 0, backdrop_art, false});
+}
+
+void FilterPath2PacketForTest(u32* words, u32 qwords, float sx, float sy, int ofx[2], int ofy[2]) {
+    Scale s{sx, sy};
+    if (!s.active()) return;
+    Rewrite(words, qwords, s, Scope{Draw::kMenu, 0, 0, 0, false, true}, ofx, ofy);
 }
 
 }  // namespace widescreen

@@ -32,6 +32,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -91,8 +92,10 @@ constexpr art::Colour kChromeOuter{156, 162, 170};
 constexpr art::Colour kChromeInner{88, 92, 98};
 
 // Runtime state tracking active input device & cached prompt images.
+std::mutex g_capture_mutex;
 bool g_initialized = false;
 PromptStyle g_applied_style = PromptStyle::kPlayStation;
+bool g_applied_hd_ui = false;
 ps2host::bindings::Table g_applied_keys{};
 bool g_applied_has_keys = false;
 
@@ -109,6 +112,7 @@ bool g_large_keyboard_valid = false;
 
 struct CapturedChrome {
     std::vector<std::uint32_t> base_256x256;
+    std::shared_ptr<const ps2host::texture_pack::Image> ps_hd_image;
     std::shared_ptr<const ps2host::texture_pack::Image> xbox_image;
     std::shared_ptr<const ps2host::texture_pack::Image> switch_image;
     std::shared_ptr<const ps2host::texture_pack::Image> keyboard_image;
@@ -117,8 +121,15 @@ struct CapturedChrome {
 };
 std::unordered_map<std::string, CapturedChrome> g_captured_chrome;
 
-// Fast skip cache for GS draw hook so NameOf is only called when a 256x256 PSMT8
-// texture's upload/CLUT generation changes.
+struct CapturedHdUi {
+    std::uint64_t hash = 0;
+    std::vector<std::uint32_t> base_256x256;
+    std::shared_ptr<const ps2host::texture_pack::Image> image;
+};
+std::unordered_map<std::string, CapturedHdUi> g_captured_hd_ui;
+
+// Fast skip cache for GS draw hook so NameOf is only called when a 256x256
+// PSMT8/PSMT4 texture's upload/CLUT generation changes.
 struct TexCheckKey {
     u64 tex0_masked = 0;
     u64 uploads = 0;
@@ -131,6 +142,132 @@ TexCheckKey g_last_checked{};
 bool g_gs_hook_installed = false;
 
 bool g_force_refresh = false;
+
+bool WantCleanHdUiAtlases() {
+    return ps2host::texture_pack::UpscaleEnabled() &&
+           (ps2host::texture_pack::Count() == 0 || !ps2host::texture_pack::Enabled());
+}
+
+/* Alpha-weighted, region-clamped bilinear upscale. Keeps uniform opaque
+   images bit-exact while preventing transparent black or neighboring atlas
+   cells from bleeding across sub-region seams. */
+template <typename BoundsFn>
+std::vector<std::uint32_t> UpscaleAtlasClamped(const std::vector<std::uint32_t>& base, int size, int scale,
+                                               BoundsFn&& bounds) {
+    const int s = std::max(1, scale);
+    const int out_size = size * s;
+    std::vector<std::uint32_t> out(std::size_t(out_size) * out_size, 0u);
+    if (base.size() != std::size_t(size) * size) return out;
+
+    for (int y = 0; y < out_size; ++y) {
+        const float fy = (float(y) + 0.5f) / float(s) - 0.5f;
+        const int cy = std::clamp(int(std::floor((float(y) + 0.5f) / float(s))), 0, size - 1);
+        const int raw_y0 = int(std::floor(fy));
+        const float ty = fy - float(raw_y0);
+        for (int x = 0; x < out_size; ++x) {
+            const float fx = (float(x) + 0.5f) / float(s) - 0.5f;
+            const int cx = std::clamp(int(std::floor((float(x) + 0.5f) / float(s))), 0, size - 1);
+            int bx0 = 0, by0 = 0, bx1 = size - 1, by1 = size - 1;
+            bounds(cx, cy, &bx0, &by0, &bx1, &by1);
+
+            const int raw_x0 = int(std::floor(fx));
+            const float tx = fx - float(raw_x0);
+
+            const int sx0 = std::clamp(raw_x0, bx0, bx1);
+            const int sx1 = std::clamp(raw_x0 + 1, bx0, bx1);
+            const int sy0 = std::clamp(raw_y0, by0, by1);
+            const int sy1 = std::clamp(raw_y0 + 1, by0, by1);
+
+            const std::uint32_t c[4] = {
+                base[std::size_t(sy0) * size + sx0],
+                base[std::size_t(sy0) * size + sx1],
+                base[std::size_t(sy1) * size + sx0],
+                base[std::size_t(sy1) * size + sx1],
+            };
+            const float w[4] = {
+                (1.0f - tx) * (1.0f - ty),
+                tx * (1.0f - ty),
+                (1.0f - tx) * ty,
+                tx * ty,
+            };
+
+            float a_raw = 0.0f;
+            float aw_sum = 0.0f;
+            float rgb[3] = {0.0f, 0.0f, 0.0f};
+            for (int i = 0; i < 4; ++i) {
+                const float a = float((c[i] >> 24) & 0xFFu);
+                a_raw += w[i] * a;
+                const float wa = w[i] * std::max(a, 1e-3f);
+                aw_sum += wa;
+                for (int ch = 0; ch < 3; ++ch) {
+                    rgb[ch] += wa * float((c[i] >> (ch * 8)) & 0xFFu);
+                }
+            }
+            std::uint32_t px = 0;
+            for (int ch = 0; ch < 3; ++ch) {
+                const int v = std::clamp(int(std::lround(rgb[ch] / aw_sum)), 0, 255);
+                px |= std::uint32_t(v) << (ch * 8);
+            }
+            const int out_a = std::clamp(int(std::lround(a_raw)), 0, 255);
+            px |= std::uint32_t(out_a) << 24;
+            out[std::size_t(y) * out_size + x] = px;
+        }
+    }
+    return out;
+}
+
+void ChromeRegionBounds(int cx, int cy, int* bx0, int* by0, int* bx1, int* by1) {
+    if (cy < 28) {
+        *by0 = 0; *by1 = 27;
+        *bx0 = 0; *bx1 = 255;
+    } else if (cy < 52) {
+        *by0 = 28; *by1 = 51;
+        *bx0 = 0; *bx1 = 255;
+    } else if (cy < 76) {
+        *by0 = 52; *by1 = 75;
+        if (cx < 48) { *bx0 = 0; *bx1 = 47; }
+        else if (cx < 72) { *bx0 = 48; *bx1 = 71; }
+        else if (cx < 96) { *bx0 = 72; *bx1 = 95; }
+        else if (cx < 120) { *bx0 = 96; *bx1 = 119; }
+        else if (cx < 144) { *bx0 = 120; *bx1 = 143; }
+        else if (cx < 196) { *bx0 = 144; *bx1 = 195; }
+        else if (cx < 228) { *bx0 = 196; *bx1 = 227; }
+        else { *bx0 = 228; *bx1 = 255; }
+    } else if (cy < 92) {
+        *by0 = 76; *by1 = 91;
+        if (cx < 16) { *bx0 = 0; *bx1 = 15; }
+        else if (cx < 32) { *bx0 = 16; *bx1 = 31; }
+        else if (cx < 48) { *bx0 = 32; *bx1 = 47; }
+        else if (cx < 64) { *bx0 = 48; *bx1 = 63; }
+        else if (cx < 224) { *bx0 = 64; *bx1 = 223; }
+        else { *bx0 = 224; *bx1 = 255; }
+    } else if (cy < 108) {
+        *by0 = 92; *by1 = 107;
+        *bx0 = 0; *bx1 = 255;
+    } else if (cy < 136) {
+        if (cx < 48) {
+            *bx0 = 0; *bx1 = 47;
+            *by0 = 108; *by1 = 135;
+        } else {
+            *bx0 = 48; *bx1 = 255;
+            if (cy < 116) { *by0 = 108; *by1 = 115; }
+            else { *by0 = 116; *by1 = 135; }
+        }
+    } else if (cy < 160) {
+        *by0 = 136; *by1 = 159;
+        if (cx < 64) { *bx0 = 0; *bx1 = 63; }
+        else { *bx0 = 64; *bx1 = 255; }
+    } else {
+        *by0 = 160; *by1 = 255;
+        if (cx < 64) { *bx0 = 0; *bx1 = 63; }
+        else if (cx < 128) { *bx0 = 64; *bx1 = 127; }
+        else { *bx0 = 128; *bx1 = 255; }
+    }
+}
+
+std::vector<std::uint32_t> UpscaleChromeBase(const std::vector<std::uint32_t>& base_256x256, int scale) {
+    return UpscaleAtlasClamped(base_256x256, kChromeSize, scale, ChromeRegionBounds);
+}
 
 std::string ToLowerAscii(const std::string& s) {
     std::string out = s;
@@ -500,41 +637,118 @@ bool QueryConnectedControllerStyle(PromptStyle* out_style) {
     return true;
 }
 
-void ApplyChromeOverrideFor(const std::string& pack_name, CapturedChrome& entry, PromptStyle style,
+void ApplyChromeOverrideFor(const std::string& pack_name, PromptStyle style, bool hd_ui,
                             const ps2host::bindings::Table& keys) {
     using namespace ps2host::texture_pack;
-    if (style == PromptStyle::kPlayStation) {
+    std::shared_ptr<const Image> img;
+    std::vector<std::uint32_t> base_copy;
+    bool need_build = false;
+    bool clear_override = false;
+    {
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        auto it = g_captured_chrome.find(pack_name);
+        if (it == g_captured_chrome.end()) return;
+        CapturedChrome& entry = it->second;
+        if (style == PromptStyle::kPlayStation) {
+            if (!hd_ui) {
+                clear_override = true;
+            } else if (entry.ps_hd_image) {
+                img = entry.ps_hd_image;
+            } else {
+                base_copy = entry.base_256x256;
+                need_build = true;
+            }
+        } else if (style == PromptStyle::kXbox) {
+            if (entry.xbox_image) {
+                img = entry.xbox_image;
+            } else {
+                base_copy = entry.base_256x256;
+                need_build = true;
+            }
+        } else if (style == PromptStyle::kSwitch) {
+            if (entry.switch_image) {
+                img = entry.switch_image;
+            } else {
+                base_copy = entry.base_256x256;
+                need_build = true;
+            }
+        } else {
+            if (entry.keyboard_valid && ps2host::bindings::Same(entry.keyboard_keys, keys)) {
+                img = entry.keyboard_image;
+            } else {
+                base_copy = entry.base_256x256;
+                need_build = true;
+            }
+        }
+    }
+
+    if (clear_override) {
         SetOverride(pack_name, std::shared_ptr<const Image>{});
         return;
     }
-    const int out_size = kChromeSize * kChromeScale;
-    if (style == PromptStyle::kXbox) {
-        if (!entry.xbox_image) {
-            entry.xbox_image =
-                MakeImage(CompositeMenuChromeAtlas(entry.base_256x256, PromptStyle::kXbox, keys, kChromeScale),
-                          out_size, out_size);
+
+    if (need_build) {
+        const int out_size = kChromeSize * kChromeScale;
+        if (style == PromptStyle::kPlayStation) {
+            img = MakeImage(UpscaleChromeBase(base_copy, kChromeScale), out_size, out_size);
+        } else {
+            img = MakeImage(CompositeMenuChromeAtlas(base_copy, style, keys, kChromeScale), out_size, out_size);
         }
-        SetOverride(pack_name, entry.xbox_image);
-    } else if (style == PromptStyle::kSwitch) {
-        if (!entry.switch_image) {
-            entry.switch_image =
-                MakeImage(CompositeMenuChromeAtlas(entry.base_256x256, PromptStyle::kSwitch, keys, kChromeScale),
-                          out_size, out_size);
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        auto it = g_captured_chrome.find(pack_name);
+        if (it != g_captured_chrome.end()) {
+            CapturedChrome& entry = it->second;
+            if (style == PromptStyle::kPlayStation) {
+                entry.ps_hd_image = img;
+            } else if (style == PromptStyle::kXbox) {
+                entry.xbox_image = img;
+            } else if (style == PromptStyle::kSwitch) {
+                entry.switch_image = img;
+            } else {
+                entry.keyboard_image = img;
+                entry.keyboard_keys = keys;
+                entry.keyboard_valid = true;
+            }
         }
-        SetOverride(pack_name, entry.switch_image);
-    } else {
-        if (!entry.keyboard_valid || !ps2host::bindings::Same(entry.keyboard_keys, keys)) {
-            entry.keyboard_image =
-                MakeImage(CompositeMenuChromeAtlas(entry.base_256x256, PromptStyle::kKeyboard, keys, kChromeScale),
-                          out_size, out_size);
-            entry.keyboard_keys = keys;
-            entry.keyboard_valid = true;
-        }
-        SetOverride(pack_name, entry.keyboard_image);
     }
+    SetOverride(pack_name, img);
 }
 
-void ApplyPromptStyle(PromptStyle style, const ps2host::bindings::Table& keys) {
+void ApplyHdUiOverrideFor(const std::string& pack_name, bool hd_ui) {
+    using namespace ps2host::texture_pack;
+    if (!hd_ui) {
+        SetOverride(pack_name, std::shared_ptr<const Image>{});
+        return;
+    }
+    std::shared_ptr<const Image> img;
+    std::uint64_t hash = 0;
+    std::vector<std::uint32_t> base_copy;
+    {
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        auto it = g_captured_hd_ui.find(pack_name);
+        if (it == g_captured_hd_ui.end()) return;
+        if (it->second.image) {
+            img = it->second.image;
+        } else {
+            hash = it->second.hash;
+            base_copy = it->second.base_256x256;
+        }
+    }
+    if (!img) {
+        const int out_size = kChromeSize * kChromeScale;
+        if (hash == kMenuFontTextureHash) {
+            img = MakeImage(UpscaleMenuFontAtlas(base_copy, kChromeScale), out_size, out_size);
+        } else {
+            img = MakeImage(UpscaleAc3GlowAtlas(base_copy, kChromeScale), out_size, out_size);
+        }
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        auto it = g_captured_hd_ui.find(pack_name);
+        if (it != g_captured_hd_ui.end()) it->second.image = img;
+    }
+    SetOverride(pack_name, img);
+}
+
+void ApplyPromptStyle(PromptStyle style, bool hd_ui, const ps2host::bindings::Table& keys) {
     using namespace ps2host::texture_pack;
 
     if (style == PromptStyle::kPlayStation) {
@@ -565,21 +779,34 @@ void ApplyPromptStyle(PromptStyle style, const ps2host::bindings::Table& keys) {
         SetOverride(kLargeButtonAtlasName, g_large_keyboard_image);
     }
 
-    for (auto& [pack_name, entry] : g_captured_chrome) {
-        ApplyChromeOverrideFor(pack_name, entry, style, keys);
+    std::vector<std::string> chrome_names;
+    std::vector<std::string> hd_ui_names;
+    {
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        chrome_names.reserve(g_captured_chrome.size());
+        for (const auto& [name, entry] : g_captured_chrome) chrome_names.push_back(name);
+        hd_ui_names.reserve(g_captured_hd_ui.size());
+        for (const auto& [name, entry] : g_captured_hd_ui) hd_ui_names.push_back(name);
+        g_applied_style = style;
+        g_applied_hd_ui = hd_ui;
+        g_applied_keys = keys;
+        g_applied_has_keys = true;
+        g_initialized = true;
     }
 
-    g_applied_style = style;
-    g_applied_keys = keys;
-    g_applied_has_keys = true;
-    g_initialized = true;
+    for (const std::string& pack_name : chrome_names) {
+        ApplyChromeOverrideFor(pack_name, style, hd_ui, keys);
+    }
+    for (const std::string& pack_name : hd_ui_names) {
+        ApplyHdUiOverrideFor(pack_name, hd_ui);
+    }
 }
 
-void MaybeCaptureMenuChrome(u64 tex0, u64 clamp, u64 texa) {
+void MaybeCaptureUiAtlas(u64 tex0, u64 clamp, u64 texa) {
     const u32 psm = u32((tex0 >> 20) & 0x3Fu);
     const u32 tw = u32((tex0 >> 26) & 0xFu);
     const u32 th = u32((tex0 >> 30) & 0xFu);
-    if (psm != ps2host::gs::PSMT8 || tw != 8u || th != 8u) return;
+    if ((psm != ps2host::gs::PSMT8 && psm != ps2host::gs::PSMT4) || tw != 8u || th != 8u) return;
 
     ps2host::gs::Gs& gs = ps2host::gs::TheGs();
     // Ignore CLD bits (bits 61..63) when comparing tex0 identity.
@@ -589,21 +816,58 @@ void MaybeCaptureMenuChrome(u64 tex0, u64 clamp, u64 texa) {
 
     const ps2host::texture_pack::Name name =
         ps2host::texture_pack::NameOf(gs.memory, tex0, clamp, texa, gs.Clut().data());
-    if (name.texture != kMenuChromeTextureHash) return;
+    const bool is_chrome = psm == ps2host::gs::PSMT8 && name.texture == kMenuChromeTextureHash;
+    const bool is_hd_ui = psm == ps2host::gs::PSMT4 &&
+                          (name.texture == kMenuFontTextureHash || name.texture == kAc3GlowTextureHash);
+    if (!is_chrome && !is_hd_ui) return;
 
     const std::string text = name.Text();
-    if (g_captured_chrome.find(text) != g_captured_chrome.end()) return;
+    {
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        if (is_chrome && g_captured_chrome.find(text) != g_captured_chrome.end()) return;
+        if (is_hd_ui && g_captured_hd_ui.find(text) != g_captured_hd_ui.end()) return;
+    }
 
     std::vector<u32> pixels;
     u32 w = 0, h = 0;
     gs.DecodeTexture(&pixels, &w, &h);
     if (w != kChromeSize || h != kChromeSize || pixels.size() != std::size_t(kChromeSize) * kChromeSize) return;
 
-    CapturedChrome entry;
-    entry.base_256x256 = std::move(pixels);
-    auto [it, inserted] = g_captured_chrome.emplace(text, std::move(entry));
-    if (inserted && g_initialized && g_applied_style != PromptStyle::kPlayStation) {
-        ApplyChromeOverrideFor(it->first, it->second, g_applied_style, g_applied_keys);
+    bool apply = false;
+    PromptStyle style = PromptStyle::kPlayStation;
+    bool hd_ui = false;
+    ps2host::bindings::Table keys{};
+    {
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        if (is_chrome) {
+            CapturedChrome entry;
+            entry.base_256x256 = std::move(pixels);
+            const auto [it, inserted] = g_captured_chrome.emplace(text, std::move(entry));
+            (void)it;
+            if (inserted && g_initialized && (g_applied_style != PromptStyle::kPlayStation || g_applied_hd_ui)) {
+                apply = true;
+            }
+        } else {
+            CapturedHdUi entry;
+            entry.hash = name.texture;
+            entry.base_256x256 = std::move(pixels);
+            const auto [it, inserted] = g_captured_hd_ui.emplace(text, std::move(entry));
+            (void)it;
+            if (inserted && g_initialized && g_applied_hd_ui) {
+                apply = true;
+            }
+        }
+        style = g_applied_style;
+        hd_ui = g_applied_hd_ui;
+        keys = g_applied_keys;
+    }
+
+    if (apply) {
+        if (is_chrome) {
+            ApplyChromeOverrideFor(text, style, hd_ui, keys);
+        } else {
+            ApplyHdUiOverrideFor(text, hd_ui);
+        }
     }
 }
 
@@ -618,7 +882,7 @@ void EnsureGsChromeCaptureHook() {
         auto orig = std::move(gs.on_draw);
         gs.on_draw = [orig = std::move(orig)](const ps2host::gs::Gs::DrawCall& c) {
             if (c.context && ((c.prim >> 4) & 1u)) {
-                MaybeCaptureMenuChrome(c.context->tex0, c.context->clamp, c.texa);
+                MaybeCaptureUiAtlas(c.context->tex0, c.context->clamp, c.texa);
             }
             orig(c);
         };
@@ -627,7 +891,7 @@ void EnsureGsChromeCaptureHook() {
         auto orig = std::move(gs.on_draw_run);
         gs.on_draw_run = [orig = std::move(orig)](const ps2host::gs::Gs::DrawRunCall& c) {
             if (c.context && ((c.prim >> 4) & 1u)) {
-                MaybeCaptureMenuChrome(c.context->tex0, c.context->clamp, c.texa);
+                MaybeCaptureUiAtlas(c.context->tex0, c.context->clamp, c.texa);
             }
             orig(c);
         };
@@ -734,43 +998,7 @@ std::vector<std::uint32_t> CompositeMenuChromeAtlas(const std::vector<std::uint3
                                                     const ps2host::bindings::Table& keys, int scale) {
     const int s = std::max(1, scale);
     const int out_w = kChromeSize * s;
-    const int out_h = kChromeSize * s;
-    std::vector<std::uint32_t> out(std::size_t(out_w) * out_h, 0u);
-
-    if (base_256x256.size() == std::size_t(kChromeSize) * kChromeSize) {
-        // Bilinear upscale of the original 256x256 menu chrome outside the button strip.
-        auto sample = [&](int sx, int sy) -> std::uint32_t {
-            sx = std::clamp(sx, 0, kChromeSize - 1);
-            sy = std::clamp(sy, 0, kChromeSize - 1);
-            return base_256x256[std::size_t(sy) * kChromeSize + sx];
-        };
-        for (int y = 0; y < out_h; ++y) {
-            const float fy = (float(y) + 0.5f) / float(s) - 0.5f;
-            const int y0 = int(std::floor(fy));
-            const float ty = fy - float(y0);
-            for (int x = 0; x < out_w; ++x) {
-                const float fx = (float(x) + 0.5f) / float(s) - 0.5f;
-                const int x0 = int(std::floor(fx));
-                const float tx = fx - float(x0);
-                const std::uint32_t c00 = sample(x0, y0);
-                const std::uint32_t c10 = sample(x0 + 1, y0);
-                const std::uint32_t c01 = sample(x0, y0 + 1);
-                const std::uint32_t c11 = sample(x0 + 1, y0 + 1);
-                std::uint32_t px = 0;
-                for (int ch = 0; ch < 4; ++ch) {
-                    const float v00 = float((c00 >> (ch * 8)) & 0xFFu);
-                    const float v10 = float((c10 >> (ch * 8)) & 0xFFu);
-                    const float v01 = float((c01 >> (ch * 8)) & 0xFFu);
-                    const float v11 = float((c11 >> (ch * 8)) & 0xFFu);
-                    const float top = v00 + (v10 - v00) * tx;
-                    const float bot = v01 + (v11 - v01) * tx;
-                    const int v = std::clamp(int(std::lround(top + (bot - top) * ty)), 0, 255);
-                    px |= std::uint32_t(v) << (ch * 8);
-                }
-                out[std::size_t(y) * out_w + x] = px;
-            }
-        }
-    }
+    std::vector<std::uint32_t> out = UpscaleChromeBase(base_256x256, s);
 
     // Replace only the 10-icon button strip (x=64..224, y=75..93) with crisp procedural art.
     const std::vector<std::uint32_t> strip = RenderMenuButtonStripPixels(style, keys, s);
@@ -783,6 +1011,89 @@ std::vector<std::uint32_t> CompositeMenuChromeAtlas(const std::vector<std::uint3
                     std::size_t(sw) * sizeof(std::uint32_t));
     }
     return out;
+}
+
+std::vector<std::uint32_t> UpscaleMenuFontAtlas(const std::vector<std::uint32_t>& base_256x256, int scale) {
+    if (base_256x256.size() != std::size_t(kChromeSize) * kChromeSize) {
+        const int s = std::max(1, scale);
+        return std::vector<std::uint32_t>(std::size_t(kChromeSize * s) * (kChromeSize * s), 0u);
+    }
+    std::vector<std::uint32_t> cleaned = base_256x256;
+    // Unused margins in the shared menu font atlas are painted opaque green;
+    // strip them so upscaling never bleeds green onto neighboring glyph edges.
+    for (std::uint32_t& px : cleaned) {
+        const int r = int(px & 0xFFu);
+        const int g = int((px >> 8) & 0xFFu);
+        const int b = int((px >> 16) & 0xFFu);
+        const int a = int((px >> 24) & 0xFFu);
+        if (a > 0 && g > r + 20 && g > b + 10) px = 0x00000000u;
+    }
+    return UpscaleAtlasClamped(cleaned, kChromeSize, scale, [](int cx, int cy, int* bx0, int* by0, int* bx1, int* by1) {
+        if (cy < 80) {
+            if (cx < 240) {
+                *bx0 = (cx / 20) * 20;
+                *bx1 = *bx0 + 19;
+                *by0 = (cy / 16) * 16;
+                *by1 = *by0 + 15;
+            } else {
+                *bx0 = 240; *bx1 = 255;
+                *by0 = 0; *by1 = 79;
+            }
+        } else if (cy < 128) {
+            *bx0 = (cx / 16) * 16;
+            *bx1 = *bx0 + 15;
+            *by0 = 80 + ((cy - 80) / 12) * 12;
+            *by1 = *by0 + 11;
+        } else if (cy < 164) {
+            if (cx < 252) {
+                *bx0 = (cx / 12) * 12;
+                *bx1 = *bx0 + 11;
+                *by0 = 128 + ((cy - 128) / 12) * 12;
+                *by1 = *by0 + 11;
+            } else {
+                *bx0 = 252; *bx1 = 255;
+                *by0 = 128; *by1 = 163;
+            }
+        } else if (cy < 168) {
+            *bx0 = 0; *bx1 = 255;
+            *by0 = 164; *by1 = 167;
+        } else if (cy < 216) {
+            if (cx < 240) {
+                *bx0 = (cx / 20) * 20;
+                *bx1 = *bx0 + 19;
+                *by0 = 168 + ((cy - 168) / 16) * 16;
+                *by1 = *by0 + 15;
+            } else {
+                *bx0 = 240; *bx1 = 255;
+                *by0 = 168; *by1 = 215;
+            }
+        } else if (cy >= 224 && cx < 32) {
+            *bx0 = 0; *bx1 = 31;
+            *by0 = 224; *by1 = 255;
+        } else if (cy >= 224) {
+            *bx0 = 32; *bx1 = 255;
+            *by0 = 224; *by1 = 255;
+        } else {
+            *bx0 = 0; *bx1 = 255;
+            *by0 = 216; *by1 = 223;
+        }
+    });
+}
+
+std::vector<std::uint32_t> UpscaleAc3GlowAtlas(const std::vector<std::uint32_t>& base_256x256, int scale) {
+    return UpscaleAtlasClamped(base_256x256, kChromeSize, scale, [](int cx, int cy, int* bx0, int* by0, int* bx1, int* by1) {
+        if (cx < 96) {
+            *bx0 = 0; *bx1 = 95;
+            *by0 = 0; *by1 = 255;
+        } else {
+            *bx0 = 96; *bx1 = 255;
+            if (cy < 192) {
+                *by0 = 0; *by1 = 191;
+            } else {
+                *by0 = 192; *by1 = 255;
+            }
+        }
+    });
 }
 
 void NotifyKeyboardMouseActivity() {
@@ -811,15 +1122,27 @@ void NotifyControllerActivity(const ps2host::HostPadState& pad) {
 
 void NotifyMenuKeysChanged(const ps2host::bindings::Table& keys) {
     g_force_refresh = true;
-    if (g_initialized && g_applied_style == PromptStyle::kKeyboard) {
-        ApplyPromptStyle(PromptStyle::kKeyboard, keys);
+    bool apply = false;
+    bool hd_ui = false;
+    {
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        apply = g_initialized && g_applied_style == PromptStyle::kKeyboard;
+        hd_ui = WantCleanHdUiAtlases();
+    }
+    if (apply) {
+        ApplyPromptStyle(PromptStyle::kKeyboard, hd_ui, keys);
         g_force_refresh = false;
     }
 }
 
 void NotifyPromptSettingChanged() {
     g_force_refresh = true;
-    if (g_initialized) {
+    bool initialized = false;
+    {
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        initialized = g_initialized;
+    }
+    if (initialized) {
         UpdateButtonPrompts(ps2host::bindings::GameKeys());
     }
 }
@@ -867,13 +1190,19 @@ PromptStyle CurrentPromptStyle() {
 
 void UpdateButtonPrompts(const ps2host::bindings::Table& keys) {
     const PromptStyle desired = CurrentPromptStyle();
+    const bool desired_hd_ui = WantCleanHdUiAtlases();
 
-    const bool keys_changed =
-        desired == PromptStyle::kKeyboard && (!g_applied_has_keys || !ps2host::bindings::Same(g_applied_keys, keys));
-
-    if (!g_initialized || g_force_refresh || desired != g_applied_style || keys_changed) {
+    bool need_apply = false;
+    {
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        const bool keys_changed =
+            desired == PromptStyle::kKeyboard && (!g_applied_has_keys || !ps2host::bindings::Same(g_applied_keys, keys));
+        need_apply = !g_initialized || g_force_refresh || desired != g_applied_style ||
+                     desired_hd_ui != g_applied_hd_ui || keys_changed;
+    }
+    if (need_apply) {
         g_force_refresh = false;
-        ApplyPromptStyle(desired, keys);
+        ApplyPromptStyle(desired, desired_hd_ui, keys);
     }
 }
 
