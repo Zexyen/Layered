@@ -2,6 +2,10 @@
 
 <p align="center"><img src="docs/brand/patch/layered-patch-512.png" alt="Nest Program: Layered mission patch" width="256"></p>
 
+<p>
+  <a href="https://github.com/Zexyen/NEST"><img alt="Launch with NEST" src="https://img.shields.io/badge/NEST-Armored_Core_Launcher-18181b?style=for-the-badge" height="48"></a>
+</p>
+
 A unified native PC port of *Armored Core 3* (PS2, NTSC-U, `SLUS-20435`) and
 *Silent Line: Armored Core* (PS2, NTSC-U, `SLUS-20644`), built by static
 recompilation into **one executable / AppImage** on a single
