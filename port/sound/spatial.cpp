@@ -1,5 +1,5 @@
 /*
- * 3D spatial audio and surround sound engine for Armored Core 2 (Steam Audio).
+ * 3D spatial audio and surround sound engine (Steam Audio).
  * See spatial.h for overview and coordinate conventions.
  */
 
@@ -18,6 +18,7 @@
 
 #include <phonon.h>
 
+#include "ps2host/memory.h"
 #include "ps2host/run.h"
 #include "ps2host/settings.h"
 
@@ -350,8 +351,8 @@ void ResetSceneState() {
 
 void UpdateListener(const ListenerPose& pose) { g_listener = pose; }
 
-void UpdateListenerFromAc2Camera(Vec3 eye_ac2, float yaw_rad, float pitch_rad, bool valid) {
-    if (!valid || !std::isfinite(eye_ac2.x) || !std::isfinite(eye_ac2.y) || !std::isfinite(eye_ac2.z) ||
+void UpdateListenerFromCamera(Vec3 eye, float yaw_rad, float pitch_rad, bool valid) {
+    if (!valid || !std::isfinite(eye.x) || !std::isfinite(eye.y) || !std::isfinite(eye.z) ||
         !std::isfinite(yaw_rad) || !std::isfinite(pitch_rad)) {
         g_listener.valid = false;
         return;
@@ -361,32 +362,32 @@ void UpdateListenerFromAc2Camera(Vec3 eye_ac2, float yaw_rad, float pitch_rad, b
     const float sp = std::sin(pitch_rad);
     const float cp = std::cos(pitch_rad);
 
-    // AC2 world coordinates: +X right, +Y down (-Y up), +Z forward at yaw=0.
+    // World coordinates: +X right, +Y down (-Y up), +Z forward at yaw=0.
     ListenerPose pose{};
-    pose.origin_ac2 = eye_ac2;
-    pose.ahead_ac2 = {cp * sy, -sp, cp * cy};
-    pose.right_ac2 = {cy, 0.0f, -sy};
-    pose.up_ac2 = {-sp * sy, -cp, -sp * cy};
+    pose.origin = eye;
+    pose.ahead = {cp * sy, -sp, cp * cy};
+    pose.right = {cy, 0.0f, -sy};
+    pose.up = {-sp * sy, -cp, -sp * cy};
     pose.valid = true;
     g_listener = pose;
 }
 
 ListenerPose CurrentListener() { return g_listener; }
 
-void OnSlotTriggered(u32 slot, bool is_3d, bool tracked, u32 pos_ptr, Vec3 pos_ac2, float max_dist) {
+void OnSlotTriggered(u32 slot, bool is_3d, bool tracked, u32 pos_ptr, Vec3 pos, float max_dist) {
     if (slot >= kSeSlotCount) return;
     SeSlotInfo& s = g_slots[slot];
     s.is_3d = is_3d;
     s.tracked = tracked;
     s.pos_ptr = pos_ptr;
-    s.pos_ac2 = pos_ac2;
+    s.pos = pos;
     s.max_dist = max_dist;
     ++s.generation;
 }
 
-void OnSlotUpdated(u32 slot, Vec3 pos_ac2) {
+void OnSlotUpdated(u32 slot, Vec3 pos) {
     if (slot >= kSeSlotCount) return;
-    g_slots[slot].pos_ac2 = pos_ac2;
+    g_slots[slot].pos = pos;
 }
 
 void OnSlotStopped(u32 slot) {
@@ -407,16 +408,64 @@ SeSlotInfo GetSlot(u32 slot) {
     return g_slots[slot];
 }
 
-Vec3 ComputeRelativeDirection(const ListenerPose& listener, Vec3 source_ac2, float& out_distance) {
-    const float dx = source_ac2.x - listener.origin_ac2.x;
-    const float dy = source_ac2.y - listener.origin_ac2.y;
-    const float dz = source_ac2.z - listener.origin_ac2.z;
+void ObserveSeManager(const SeManager& m) {
+    static const bool log = std::getenv("LAYERED_SOUND_LOG") != nullptr;
+    static std::array<u32, kSeSlotCount> last_age{};
+    ps2host::Memory& mem = ps2host::GuestMemory();
+    const auto ram = [](u32 at) { return at >= 0x100000u && at <= 0x1FFFFF0u; };
+    const auto f32 = [&](u32 at) {
+        const u32 bits = u32(mem.Read(at, 4));
+        float f;
+        std::memcpy(&f, &bits, 4);
+        return f;
+    };
+    const auto vec = [&](u32 at, Vec3& out) {
+        if (!ram(at)) return false;
+        out = {f32(at), f32(at + 4), f32(at + 8)};
+        return std::isfinite(out.x) && std::isfinite(out.y) && std::isfinite(out.z) &&
+               std::fabs(out.x) + std::fabs(out.y) + std::fabs(out.z) < 1e6f;
+    };
+    SyncModeFromSettings();
+    const u32 config = u32(mem.Read(m.config, 4));
+    const bool split = s32(mem.Read(m.players, 4)) >= 2;
+    Vec3 eye{};
+    const bool listening = !split && ram(config) && vec(config + 0xA0, eye);
+    UpdateListenerFromCamera(eye, listening ? f32(config + 0xB0) : 0.0f, 0.0f, listening);
+    for (u32 i = 0; i < kSeSlotCount; ++i) {
+        const u32 at = m.slots + i * 0x80;
+        const u8 type = u8(mem.Read(at + 1, 1));
+        const u32 age = u32(mem.Read(at + 0x28, 4)), ptr = u32(mem.Read(at + 4, 4));
+        SeSlotInfo& s = g_slots[i];
+        Vec3 pos{};
+        const bool live = listening && mem.Read(at, 1) != 0 && (type == 2 || (type == 100 && s.is_3d));
+        if (!live) {
+            if (s.is_3d) OnSlotStopped(i);
+        } else if (!s.is_3d || age < last_age[i]) {  // a new SE in the slot
+            if (vec(ptr, pos)) OnSlotTriggered(i, true, true, ptr, pos, f32(at + 8));
+            if (log && s.is_3d) {
+                float d;
+                const Vec3 dir = ComputeRelativeDirection(g_listener, pos, d);
+                std::fprintf(stderr, "[sound] 3D SE slot %u at %.1f %.1f %.1f, %.1f away, dir %.2f %.2f %.2f, game vol %d pan %d\n",
+                             unsigned(i), pos.x, pos.y, pos.z, d, dir.x, dir.y, dir.z, int(s16(mem.Read(at + 0xE, 2))),
+                             int(s16(mem.Read(at + 0x3A, 2))));
+            }
+        } else if (vec(ptr, pos)) {
+            OnSlotUpdated(i, pos);  // a fading SE whose emitter is gone keeps its last position
+        }
+        last_age[i] = age;
+    }
+}
+
+Vec3 ComputeRelativeDirection(const ListenerPose& listener, Vec3 source, float& out_distance) {
+    const float dx = source.x - listener.origin.x;
+    const float dy = source.y - listener.origin.y;
+    const float dz = source.z - listener.origin.z;
 
     // Project onto listener basis into Steam Audio listener-relative space:
     //   +X = right, +Y = up, -Z = ahead.
-    const float rx = dx * listener.right_ac2.x + dy * listener.right_ac2.y + dz * listener.right_ac2.z;
-    const float ry = dx * listener.up_ac2.x + dy * listener.up_ac2.y + dz * listener.up_ac2.z;
-    const float rz = -(dx * listener.ahead_ac2.x + dy * listener.ahead_ac2.y + dz * listener.ahead_ac2.z);
+    const float rx = dx * listener.right.x + dy * listener.right.y + dz * listener.right.z;
+    const float ry = dx * listener.up.x + dy * listener.up.y + dz * listener.up.z;
+    const float rz = -(dx * listener.ahead.x + dy * listener.ahead.y + dz * listener.ahead.z);
 
     const float dist = std::sqrt(rx * rx + ry * ry + rz * rz);
     out_distance = dist;

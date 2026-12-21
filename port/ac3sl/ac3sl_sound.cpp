@@ -11,6 +11,8 @@
  *   5 FSSDADS   FSIOPSND's ADS stream (adsSetupWithLsn and the rest), which
  *               answers 1 for success where FSIOPSND answered 0.
  *   3 FSSDEVAG  the mission radio voices, vag.cpp's (ACIOPSS's acvag in AC3).
+ * The 3D SE manager's tick (0x002DDB10, AC3's) is observed for the headphone
+ * (HRTF) mode: spatial.h's ObserveSeManager.
  * Every answer is a 16-byte reply, the result in word 0 (0 when the original
  * stores none), or the table a procedure returns.
  *
@@ -25,10 +27,16 @@
 
 #include "sound/mixer.h"
 #include "sound/sound.h"
+#include "sound/spatial.h"
 
 #include "ps2host/host.h"
 #include "ps2host/iop_sound.h"
 #include "ps2host/iop_vm.h"
+#include "ps2rt/generated.h"
+
+namespace layered_ac3sl {
+void F_002DDB10(lifted::Context& c);
+}
 
 namespace layered {
 namespace {
@@ -219,6 +227,13 @@ std::vector<u8> FssdStub(u32 procedure, const std::vector<u8>&) {
     return out;
 }
 
+constexpr u32 kGp = 0x005A1FF0u;
+
+void SeTick(lifted::Context& c) {
+    layered_ac3sl::F_002DDB10(c);
+    sound::spatial::ObserveSeManager({0x00543780u, kGp - 0x3C50u, kGp - 0x5084u});
+}
+
 }  // namespace
 
 void RegisterAc3SlSound() {
@@ -235,6 +250,8 @@ void RegisterAc3SlSound() {
     sound::StartNativeSound();
     ps2host::RegisterRpcServer(0x80000701u, sound::sdr::Rpc);
     ps2host::RegisterRpcServer(0x101Au, FssdRpc);
+    sound::spatial::InitFromSettings();
+    ps2host::Override(0x002DDB10u, SeTick, "SL 3D sound: SE positions and listener after the SE tick");
 }
 
 }  // namespace layered

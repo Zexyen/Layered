@@ -232,14 +232,13 @@ struct Voice {
     u32 sample_addr = 0;
     u32 adsr1 = 0, adsr2 = 0;
     u32 voll = 0, volr = 0;
-    u16 mono_vol = 0;
     Level left, right;
 
     // 3D spatialization binding (captured on KeyOn from EE SE slot).
     bool spatial_3d = false;
     u8 se_slot = 0xFF;
     u32 se_gen = 0;
-    spatial::Vec3 world_pos_ac2{};
+    spatial::Vec3 world_pos{};
 
     std::shared_ptr<const DecodedSample> decoded;
     const s16* buf = nullptr;   // active waveform buffer (first or loop)
@@ -576,16 +575,12 @@ public:
         else c.sweep_mask &= ~bit;
     }
 
-    void SetVoiceMonoVolume(u32 core, u32 voice, u16 mono_vol) {
-        cores_[core & 1u].voices[voice % 24u].mono_vol = mono_vol & 0x3FFFu;
-    }
-
     void SetVoiceSpatial(u32 core, u32 voice, bool is_3d, u8 se_slot, u32 se_gen, float x, float y, float z) {
         Voice& v = cores_[core & 1u].voices[voice % 24u];
         v.spatial_3d = is_3d;
         v.se_slot = se_slot;
         v.se_gen = se_gen;
-        v.world_pos_ac2 = {x, y, z};
+        v.world_pos = {x, y, z};
     }
 
     void SetVoicePitch(u32 core, u32 voice, u16 pitch) {
@@ -754,7 +749,11 @@ public:
             return;
         }
         if (last_spatial_mode_ != spatial::AudioMode::Stereo) {
+            // Live switch back: emit the part-mixed block so the output doesn't splice over dropped samples.
+            // shortcut: the 3D voices' HRTF tails are cut, not drained, upgrade if that is audible.
+            if (spatial_pos_) FlushSpatialBlock(last_spatial_mode_, spatial::CurrentListener(), spatial_pos_);
             ResetSpatialBuffers();
+            spatial_proc_.ResetAll();
             last_spatial_mode_ = spatial::AudioMode::Stereo;
         }
 
@@ -1237,7 +1236,9 @@ private:
         std::memset(reverb_r_, 0, sizeof reverb_r_);
     }
 
-    void FlushSpatialBlock(spatial::AudioMode mode, const spatial::ListenerPose& listener) {
+    // frames < kFrameSize outputs only the first frames (the rest of the block is stale, the effects are causal).
+    void FlushSpatialBlock(spatial::AudioMode mode, const spatial::ListenerPose& listener,
+                           u32 frames = spatial::kFrameSize) {
         constexpr u32 kN = spatial::kFrameSize;
         const u32 out_ch = spatial::OutputChannelsForMode(mode);
 
@@ -1283,6 +1284,13 @@ private:
             }
         }
 
+        // Measuring (docs/FINDINGS.md "Native sound"): LAYERED_SPATIAL_SOLO=1 outputs the 3D voices alone,
+        // LAYERED_SPATIAL_LOG=1 logs each one's block (256 frames from the first), direction and level.
+        static const bool solo = std::getenv("LAYERED_SPATIAL_SOLO") != nullptr;
+        static const bool log = std::getenv("LAYERED_SPATIAL_LOG") != nullptr;
+        if (solo) std::memset(out_planar, 0, sizeof out_planar);
+        ++spatial_blocks_;
+
         // 3. Spatialize every 3D voice active in this block (or draining an HRTF tail).
         for (u32 v_idx = 0; v_idx < spatial::kVoiceCount; ++v_idx) {
             const bool active_in_block = (spatial_voice_mask_ & (1ull << v_idx)) != 0;
@@ -1296,11 +1304,18 @@ private:
             if (v.se_slot < spatial::kSeSlotCount) {
                 const spatial::SeSlotInfo slot = spatial::GetSlot(v.se_slot);
                 if (slot.is_3d && slot.generation == v.se_gen) {
-                    v.world_pos_ac2 = slot.pos_ac2;
+                    v.world_pos = slot.pos;
                 }
             }
             float dist = 10.0f;
-            const spatial::Vec3 dir = spatial::ComputeRelativeDirection(listener, v.world_pos_ac2, dist);
+            const spatial::Vec3 dir = spatial::ComputeRelativeDirection(listener, v.world_pos, dist);
+            if (log) {
+                float peak = 0.0f;
+                for (u32 i = 0; i < kN; ++i) peak = std::max(peak, std::fabs(spatial_voice_buf_[v_idx][i]));
+                std::fprintf(stderr, "[spatial] block %llu voice %u slot %u dir %.2f %.2f %.2f dist %.1f peak %.4f\n",
+                             (unsigned long long)spatial_blocks_ - 1, unsigned(v_idx), unsigned(v.se_slot), dir.x,
+                             dir.y, dir.z, dist, peak);
+            }
             spatial_proc_.ProcessVoice(v_idx, spatial_voice_buf_[v_idx], dir, dist, out_planar, lfe_bus);
         }
 
@@ -1310,19 +1325,19 @@ private:
         }
 
         // 5. Soft-limit and interleave output frames.
-        spatial_interleaved_.resize(std::size_t(kN) * out_ch);
-        for (u32 i = 0; i < kN; ++i) {
+        spatial_interleaved_.resize(std::size_t(frames) * out_ch);
+        for (u32 i = 0; i < frames; ++i) {
             float* dst = spatial_interleaved_.data() + std::size_t(i) * out_ch;
             for (u32 c = 0; c < out_ch; ++c) dst[c] = SoftLimit(out_planar[c][i]);
         }
 
         if (output_float_) {
-            output_float_(spatial_interleaved_.data(), kN, out_ch);
+            output_float_(spatial_interleaved_.data(), frames, out_ch);
         } else if (output_) {
             // Legacy stereo s16 sink fallback (e.g. unit tests registering only SetOutput).
             constexpr float kInvSqrt2 = 0.70710678f;
-            mixed_.resize(std::size_t(kN) * 2u);
-            for (u32 i = 0; i < kN; ++i) {
+            mixed_.resize(std::size_t(frames) * 2u);
+            for (u32 i = 0; i < frames; ++i) {
                 float l = out_planar[0][i];
                 float r = out_planar[1][i];
                 if (out_ch >= 6) {
@@ -1336,7 +1351,7 @@ private:
                 mixed_[2u * i] = s16(Clamp16(s32(std::lrint(SoftLimit(l) * 32767.0f))));
                 mixed_[2u * i + 1u] = s16(Clamp16(s32(std::lrint(SoftLimit(r) * 32767.0f))));
             }
-            output_(mixed_.data(), kN);
+            output_(mixed_.data(), frames);
         }
 
         spatial_pos_ = 0;
@@ -1461,8 +1476,9 @@ private:
                                                ((kGauss[f] * s32(s[3])) >> 15);
                             const s32 shaped = (sample * v.level) >> 15;
                             if (is_3d) {
-                                // Use un-panned mono voice amplitude so Steam Audio owns 3D directionality.
-                                const s32 mono_lvl = v.mono_vol ? s32(v.mono_vol) << 1 : std::max(std::abs(v.left.now), std::abs(v.right.now));
+                                // The louder side is the level without the game's pan: the near side of the synth's
+                                // pan and of the EE's surround volumes (the far one maybe phase inverted) stays full.
+                                const s32 mono_lvl = std::max(std::abs(v.left.now), std::abs(v.right.now));
                                 const s32 ms = (shaped * mono_lvl) >> 15;
                                 vbuf[k] = float(ms) * (1.0f / 32768.0f) * voice_3d_scale;
                                 if (to_wl) wet_l[k] += (shaped * v.left.now) >> 15;
@@ -1696,6 +1712,7 @@ private:
     // Spatial audio staging state (active only when AudioMode != Stereo).
     spatial::SpatialProcessor spatial_proc_;
     spatial::AudioMode last_spatial_mode_ = spatial::AudioMode::Stereo;
+    u64 spatial_blocks_ = 0;
     u32 spatial_pos_ = 0;
     u64 spatial_voice_mask_ = 0;
     float spatial_voice_buf_[spatial::kVoiceCount][spatial::kFrameSize] = {};
@@ -1853,12 +1870,6 @@ void SetVoiceVolume(u32 core, u32 voice, u16 left, u16 right) {
         const u32 vreg = core | (vn << 1);
         ps2host::iop::SdSetParam(vreg, left);
         ps2host::iop::SdSetParam(vreg | 0x100u, right);
-    }
-}
-
-void SetVoiceMonoVolume(u32 core, u32 voice, u16 mono_vol) {
-    if (UseNative()) {
-        M().SetVoiceMonoVolume(core & 1u, voice % 24u, mono_vol);
     }
 }
 

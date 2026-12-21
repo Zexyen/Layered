@@ -267,13 +267,69 @@ do too, but the per-step counts match (8081 vs 8080 SE flushes, 14135 vs
 14130 `0x411C0` volume packs) and nothing doubles. The first-mission scripts (stereo) are
 bit-identical in both games.
 
+**Headphones (3D HRTF)** (`audio_mode=hrtf`, AUDIO > Output mode, switched
+live): AC3 and Silent Line keep AC2's 3D SE manager, grown: 63 slots of 0x80
+bytes (AC3 `0x004B2B80`, SL `0x00543780`) that the EE's SE tick (AC3
+`0x00137AF8`, SL `0x002DDB10`) walks every game step. A slot is `s8` active,
+`s8` type (2 positional; 0 a plain timed SE; 100 fading out), +4 the address of
+its emitter's live position (an AC, a shot, an explosion), +8 the audible
+radius, +0xE the volume, +0x3A the pan, +0x36 the voice handle, +0x28 ticks
+since it started. For a positional slot the tick (AC3 `0x00138DB8`) takes the
+distance and the bearing `atan2(dx, dz)` from its listener: the camera
+(`0x427910 + index * 0x100`, eye at +0, yaw at +0x14) pushed forward along the
+yaw by the sound config's +0xC4, left at config + 0xA0 (yaw + 0xB0; config is
+AC3 `*(gp - 0x54B8)`, SL `*(gp - 0x3C50)`). Volume falls linearly from full at
+10 units to 0 at the radius; pan is `64 + sin(bearing) * k` (0..127, the rear
+folded to the front) in stereo, a Pro Logic style ±0x1FF (the rear phase
+inverted on one side) on the surround setting; pitch gets a doppler from the
+distance's change. With 2 players (`*(gp - 0x422C)`, SL `*(gp - 0x5084)`) the
+tick drops the bearing: volume and pan come from the two cameras' distances. The world is
+AC2's: Y down, +X right of a camera at yaw 0 looking down +Z.
+
+An SE's id is its slot: the stereo setting's FD note-on carries it as the FD
+id, the surround setting's FE record as `0x10000000 + slot`. So
+`spatial::ObserveSeManager` reads the table read-only after each SE tick
+(an override of it, native sound only): listener, each positional slot's
+position (a slot whose ticks go back started a new SE), and syn's key-on binds
+the voice to its slot. In HRTF mode the mixer takes such a voice's level from
+its louder side (the near side keeps the full level under both settings'
+pans, the far one maybe phase inverted) and Steam Audio's binaural effect
+gives it a direction only: the game's distance volume and doppler stay, its
+pan goes. Everything else (BGM, radio, menus, 2D SE, the reverb) is mixed as
+in stereo. The game's L/R matched the HRTF's side in every logged SE (game pan
+> 64 <-> source to the right). 5.1/7.1 (the core has them) are not offered:
+`--audio-wav` records only 2 channels (the first writer locks it), so they
+weren't checked end to end. Split screen is stereo. Switching back to stereo
+live flushes the part-mixed 256-frame HRTF block (dropping it spliced the
+output: a 33389 step), so a mid-mission HRTF -> stereo switch keeps every
+sample and rejoins the stereo run bit for bit 80 samples later; the 3D voices'
+HRTF tails are cut there.
+
+Checked (`LAYERED_SPATIAL_LOG=1` logs each 3D voice's 256-frame block,
+direction and level; `LAYERED_SPATIAL_SOLO=1` outputs the 3D voices alone):
+with `audio_mode=stereo` both first missions and AC3's Defend the Arena from a
+save (surround setting) are bit-identical to before, audio and frames. In HRTF
+mode the frames stay identical; blocks one SE dominates give, from the WAV, a
+source on the left 3.4 dB louder in the left ear and 0.56 ms earlier there
+(Defend the Arena, 304 blocks), one on the right 4.1 dB louder and 0.48 ms
+earlier on the right (AC3's first mission, 191 blocks), ahead and behind
+within 1.2 dB and 0.04 ms. Turning the AC (Left held) sweeps an enemy from
+x -0.99 to +0.6 and the mix from +3.0 dB / 0.7 ms left to centre. Loudness per
+0.5 s stays within 1.6 dB of stereo (median 0.00 dB); stretches 2 s from any
+3D SE correlate 1.000000 with stereo, and with no listener the HRTF path
+equals stereo but for clipped samples. The same at `PS2HOST_FRAME_RATE=144`
+(left 3.4 dB / 0.69 ms). In real time (`--audio` with
+`PS2HOST_AUDIO_MUTE=1`) Defend the Arena takes the same CPU in both modes (590
+s user over 150 s) and the ring never runs dry in the mission. Steam Audio logs
+`[sound] Steam Audio 4.8.1 loaded` at the switch.
+
 Title BGM matches the disc's ADS decode (SNR ~20 dB) in both games, AC3 native
 matches the IOP VM path, and menu SE plays. Not done yet: SE controls (`Bx`,
 `Cx` records), user velocity tables, and an in-game check of ACIOPSS's ADS
 streams. `LAYERED_SOUND_LOG=1` logs every call, every SE record
 (`[sound] SE port n at T us: bytes`) and the radio clips with their times.
 `layered_sound_tests` holds the core's tests (native against SPU2 parity, the
-radio voice stream, an SE port).
+radio voice stream, an SE port, the SE manager feed to HRTF and the setting).
 
 ## High FPS
 

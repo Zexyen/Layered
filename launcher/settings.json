@@ -308,6 +308,21 @@
      "default": "50",
      "unit": "%",
      "help": "The game's sound, from silent to full."
+    },
+    {
+     "key": "audio_mode",
+     "label": "Output mode",
+     "kind": "choice",
+     "values": [
+      "stereo",
+      "hrtf"
+     ],
+     "labels": [
+      "Stereo (Original)",
+      "Headphones (3D HRTF)"
+     ],
+     "default": "stereo",
+     "help": "Headphones places the mission's sound effects around you in 3D with Steam Audio's HRTF: enemies, shots and explosions come from where they are. Music, radio and menus stay as they were."
     }
    ]
   },
