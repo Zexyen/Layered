@@ -16,6 +16,7 @@ void F_002F1DF8(lifted::Context& c);
 void F_001A79C0(lifted::Context& c);
 void F_002ED170(lifted::Context& c);
 void F_00189C48(lifted::Context& c);
+void F_001AD2C0(lifted::Context& c);
 }  // namespace layered_ac3sl
 
 namespace layered {
@@ -75,6 +76,7 @@ void RegisterAc3SlWidescreen() {
     ps2host::Override(0x001A79C0u, ScopedOverride<0x001A79C0u, F_001A79C0, Draw::kMarker>, "Silent Line widescreen: 3D markers");
     ps2host::Override(0x002ED170u, ScopedOverride<0x002ED170u, F_002ED170, Draw::kMarker>, "Silent Line widescreen: lock markers");
     ps2host::Override(0x00189C48u, ProjectPoint, "Silent Line widescreen: a lock marker's anchor");
+    ps2host::Override(0x001AD2C0u, ScopedOverride<0x001AD2C0u, F_001AD2C0, Draw::kMenu>, "Silent Line widescreen: pause menu");
     widescreen::SetHudGame(kHudAnchors, std::size(kHudAnchors));
     widescreen::EnableMenuPath2();
 }

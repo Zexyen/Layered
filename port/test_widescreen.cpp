@@ -275,6 +275,60 @@ void TestPath2PersistentOffsets() {
     CHECK(p4[24] == u32(kOfx + 560 * 16));
 }
 
+void TestPauseMenuPlacement() {
+    using layered::widescreen::Draw;
+    using layered::widescreen::RewritePacketForTest;
+
+    // AC3/SL pause menu (F_002728F0 / F_001AD2C0): dark box backdrop, +0.5 UV header/buttons,
+    // ST (Q=1.0) prompt glyph, and 6 orange border lines (prim = 0x41).
+    std::vector<u32> pkt;
+    // Dark translucent box: (160, 80)-(480, 140), prim = 0x146 (untextured blended sprite)
+    PushTag(pkt, 2, false, true, 0x146u, 0, 1, 0x5u);
+    PushXYZPacked(pkt, kOfx + 160 * 16, kOfy + 80 * 16);
+    PushXYZPacked(pkt, kOfx + 480 * 16, kOfy + 140 * 16);
+
+    // QUIT MISSION / QUIT VERSUS header: (244, 86)-(396, 92), uv = (72.5, 224.5)-(224.5, 236.5)
+    PushTag(pkt, 2, false, true, 0x156u, 0, 2, 0x53u);
+    PushUVPacked(pkt, 72 * 16 + 8, 224 * 16 + 8);
+    PushXYZPacked(pkt, kOfx + 244 * 16, kOfy + 86 * 16);
+    PushUVPacked(pkt, 224 * 16 + 8, 236 * 16 + 8);
+    PushXYZPacked(pkt, kOfx + 396 * 16, kOfy + 92 * 16);
+
+    // Prompt glyph ("Abort Mission?" / "Quit?"): prim = 0x56 (FST=0, ST with Q=1.0), (250, 104)-(260, 114)
+    PushTag(pkt, 2, false, true, 0x56u, 0, 2, 0x52u);
+    PushSTPacked(pkt, 0.0f, 0.0f, 1.0f);
+    PushXYZPacked(pkt, kOfx + 250 * 16, kOfy + 104 * 16);
+    PushSTPacked(pkt, 0.3125f, 0.625f, 1.0f);
+    PushXYZPacked(pkt, kOfx + 260 * 16, kOfy + 114 * 16);
+
+    // Top border line: prim = 0x41 (LINE | ABE), (160, 80)-(480, 80)
+    PushTag(pkt, 2, true, true, 0x41u, 0, 1, 0x5u);
+    PushXYZPacked(pkt, kOfx + 160 * 16, kOfy + 80 * 16);
+    PushXYZPacked(pkt, kOfx + 480 * 16, kOfy + 80 * 16);
+
+    RewritePacketForTest(pkt.data(), u32(pkt.size() / 4), 0.75f, 1.0f, Draw::kMenu);
+
+    // Backdrop: 160 -> 200, 480 -> 440 (tag qword 0; XYZ at qwords 1, 2 -> words 4, 8).
+    CHECK(pkt[4] == u32(kOfx + 200 * 16));
+    CHECK(pkt[8] == u32(kOfx + 440 * 16));
+
+    // Header: 244 -> 263, 396 -> 377; UVs normalized from +0.5 to integer (72,224)-(224,236).
+    // Tag qword 3; UV/XYZ at qwords 4..7 -> words 16,17 / 20 / 24,25 / 28.
+    CHECK(pkt[16] == u32(72 * 16) && pkt[17] == u32(224 * 16));
+    CHECK(pkt[20] == u32(kOfx + 263 * 16));
+    CHECK(pkt[24] == u32(224 * 16) && pkt[25] == u32(236 * 16));
+    CHECK(pkt[28] == u32(kOfx + 377 * 16));
+
+    // Prompt glyph (Q=1.0): 250 -> 320 - 70*0.75 = 267.5 (267*16+8), 260 -> 275.
+    // Tag qword 8; ST/XYZ at qwords 9..12 -> XYZ at words 40, 48.
+    CHECK(pkt[40] == u32(kOfx + 267 * 16 + 8));
+    CHECK(pkt[48] == u32(kOfx + 275 * 16));
+
+    // Border line: 160 -> 200, 480 -> 440 (tag qword 13; XYZ at qwords 14, 15 -> words 56, 60).
+    CHECK(pkt[56] == u32(kOfx + 200 * 16));
+    CHECK(pkt[60] == u32(kOfx + 440 * 16));
+}
+
 void TestFourThreeUntouched() {
     using layered::widescreen::Draw;
     using layered::widescreen::RewritePacketForTest;
@@ -297,6 +351,7 @@ int main() {
     TestHalfTexelUvNormalization();
     TestMenuPerspectiveShadowSkipped();
     TestPath2PersistentOffsets();
+    TestPauseMenuPlacement();
     TestFourThreeUntouched();
     if (g_failures == 0) {
         std::printf("layered_widescreen_tests: ALL PASSED\n");
