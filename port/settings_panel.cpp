@@ -664,13 +664,26 @@ void AwaitSettingsKeyBinding(SettingsScreenState& st, const ActiveTab& cur, bool
     }
     for (int vk : ps2host::bindings::BindableKeys()) {
         if (!ps2host::HostKeyDown(vk)) continue;
+        const char* name = ps2host::bindings::KeyName(vk);
         if (const int input = BindInput(row); input >= 0) {
             ps2host::bindings::SetGameKey(input, vk);       // (a key another input had: swapped, saved)
             layered::NotifyMenuKeysChanged(ps2host::bindings::GameKeys());
-            const char* name = ps2host::bindings::KeyName(vk);
-            FlashState(st, std::string(row.label) + " bound to " + (name ? name : "KEY") + ".");
-            std::fprintf(stderr, "[settings] %s = %s\n", row.key, name ? name : "?");
+        } else {
+            // A purge key (purge.cpp reads the setting): clear any other purge row using the same key.
+            const char* bound = name ? name : "NONE";
+            if (std::strcmp(bound, "NONE") != 0) {
+                for (int i = 0; i < cur.tab->row_count; ++i) {
+                    const CatalogRow& other = cur.tab->rows[i];
+                    if (other.kind == SettingKind::kKey && BindInput(other) < 0 &&
+                        std::strcmp(other.key, row.key) != 0 && CurrentSettingValue(other) == bound) {
+                        ps2host::SetSetting(other.key, "NONE");
+                    }
+                }
+            }
+            ps2host::SetSetting(row.key, bound);
         }
+        FlashState(st, std::string(row.label) + " bound to " + (name ? name : "KEY") + ".");
+        std::fprintf(stderr, "[settings] %s = %s\n", row.key, name ? name : "?");
         st.binding = -1;
         return;
     }

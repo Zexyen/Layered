@@ -99,6 +99,10 @@ PromptStyle CurrentPromptStyle();
    keyboard bindings changed. Safe to call once per frame. */
 void UpdateButtonPrompts(const ps2host::bindings::Table& keys);
 
+/* The per-frame pad hook RegisterPromptOverrides installs (SetPadHook; it presses
+   nothing): a later SetPadHook calls it on (purge.cpp's). */
+u16 PromptPadHook();
+
 /* Registers the BUTTON PROMPTS setting option and per-frame prompt hooks. */
 void RegisterPromptOverrides();
 
