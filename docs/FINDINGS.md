@@ -71,6 +71,8 @@ Both titles boot from one unified `layered` executable with **100% AOT VU1 execu
 | IOP sound RPC (`LAYERED_SOUND_VM=1` only) | `0x3000` (`ACIOPSS.IRX`) | `0x101A` (`FSSD.IRX`) | In the VM, `ACIOPSS` needs `cdvdman#37` (`sceCdCallback`) and `FSSD` needs `sifcmd#15` (`sceSifBindRpc`), so they stay stubbed there; the default path is native (below). |
 | Mid-function entry (method via pointer table `0x004BB360`) | `0x001527F8` | — | `games/ac3/config/discovered.txt`; static evidence, not hit yet |
 | Per-mission setup function (entry 48 of the table at `0x004A6F20`) | `0x001340F0` | — | `games/ac3/config/discovered.txt`; crashed the MT training exercise mission (#15) |
+| Shared function tail, jumped to with a plain `j` | — | `0x00139D00` | `games/ac3sl/config/discovered.txt`; crashed the Arena match against 7th Heaven (#19) |
+| Other shared tails of the same kind | `0x002C1C00` | `0x00181288`, `0x00181290`, `0x00271D40` | each game's `discovered.txt`; static evidence (every `j` checked), not hit yet |
 | Function after crt0's `Exit` stub (called via `0x0033EB2C`) | — | `0x001001D8` | `games/ac3sl/config/discovered.txt`; hit in the first mission |
 
 

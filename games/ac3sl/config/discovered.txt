@@ -5,3 +5,12 @@
 # 0x001001D8: a function right after crt0's Exit stub (`addiu $v1, $zero, 0x23; syscall`
 # at 0x001001D0), merged into it by analysis; called through the pointer at 0x0033EB2C.
 0x001001D8 0x001001D8
+# Shared tails: a function ends with a plain `j` to the last instructions of a neighbour, and
+# analysis starts no function there, so the jump has nowhere to go.
+# 0x00139D00: end of F_00139C80, jumped to by F_0013A888 (Arena, "7th Heaven").
+0x00139D00 0x00139D00
+# 0x00181288 / 0x00181290: empty `jr $ra` tails jumped to by F_00181008 and F_00180F00.
+0x00181288 0x00181288
+0x00181290 0x00181290
+# 0x00271D40: end of F_00271BB8, jumped to by F_00271988.
+0x00271D40 0x00271D40
