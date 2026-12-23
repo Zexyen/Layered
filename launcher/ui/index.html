@@ -62,9 +62,8 @@ button.hint:hover span{color:#fff}
 .gl{width:22px;height:22px;flex:none}
 
 /* ---------- title screen */
-.brand{position:absolute;left:52px;top:40px;display:flex;align-items:center;gap:14px}
-.brand img{width:64px;height:64px}
-.brand .bt{font:900 20px var(--hud);letter-spacing:.1em}
+.brand{position:absolute;left:52px;top:42px}
+.brand img{display:block;width:207px;margin:0 0 3px -3px}
 .brand .ver{font:600 13px var(--ui);letter-spacing:.3em;color:var(--mute)}
 .menu{position:absolute;left:52px;top:144px;width:380px;display:flex;flex-direction:column;gap:8px}
 .mi{position:relative;height:60px;display:flex;align-items:center;gap:14px;padding:0 18px 0 24px;background:rgba(8,30,24,.45);border:1px solid var(--line-dim);clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);cursor:pointer;transition:background .12s;width:100%}
@@ -83,8 +82,7 @@ button.hint:hover span{color:#fff}
 .mi.dim{cursor:default}
 .mi.dim .k,.mi.dim.sel .k{color:#5f8a78;text-shadow:none}
 .hero{position:absolute;left:480px;top:96px;right:36px;bottom:112px}
-.hero .logo{position:absolute;left:50%;top:6px;height:300px;filter:drop-shadow(0 10px 30px rgba(0,0,0,.6));transform:translateX(-50%)}
-.readout{position:absolute;left:40px;right:40px;bottom:0;height:190px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
+.readout{position:absolute;left:40px;right:40px;top:154px;height:190px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
 .stat{padding:12px 18px}
 .stat table{width:100%;border-collapse:collapse;font:600 17px var(--ui);letter-spacing:.08em;text-transform:uppercase}
 .stat td{padding:2px 0;color:#bfecdc;white-space:nowrap}
@@ -235,7 +233,7 @@ button.row.sel{background:linear-gradient(90deg,rgba(57,240,143,.3),transparent)
 
   <!-- ================= TITLE ================= -->
   <section class="screen" id="title" aria-label="Main menu">
-    <div class="brand"><img src="/icon.png" alt=""><div><div class="bt" id="t-code">LAYERED</div><div class="ver" id="t-ver"></div></div></div>
+    <div class="brand"><img src="/logo.svg" alt="Layered"><div class="ver" id="t-ver"></div></div>
     <nav class="menu" aria-label="Main menu">
       <button class="mi" data-nav data-act="play" data-game="ac3"><span class="num">01</span><span><span class="k" style="display:block">ARMORED CORE 3</span><span class="s">Sortie · SLUS-20435</span></span><span class="tag"></span></button>
       <button class="mi" data-nav data-act="play" data-game="ac3sl"><span class="num">02</span><span><span class="k" style="display:block">SILENT LINE</span><span class="s">Sortie · SLUS-20644</span></span><span class="tag"></span></button>
@@ -245,7 +243,6 @@ button.row.sel{background:linear-gradient(90deg,rgba(57,240,143,.3),transparent)
       <button class="mi" data-nav data-act="exit"><span class="num">06</span><span><span class="k" style="display:block">EXIT</span><span class="s">Close the launcher</span></span></button>
     </nav>
     <div class="hero">
-      <img class="logo" src="/patch.png" alt="Layered, Nest Program mission patch">
       <div class="readout">
         <div class="panel stat" style="position:relative"><span class="ptab">Status</span>
           <table id="t-stat"></table>
@@ -548,7 +545,6 @@ function renderTitle() {
   const cur = navItems()[sel.title];
   if (cur && cur.dataset.game) focusGame = cur.dataset.game;
   if (!gameOf(focusGame)) focusGame = S.last_game || S.games[0].id;
-  setText($("#t-code"), S.app.codename);
   setText($("#t-ver"), `AC3 + SILENT LINE RECOMP · v${S.app.version}`);
   for (const el of $$('#title [data-act="play"]')) {
     const g = gameOf(el.dataset.game), tag = el.querySelector(".tag");

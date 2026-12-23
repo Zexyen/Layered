@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate the Affogato UI's embedded assets as C++ includes: the OFL
 Orbitron/Rajdhani TTF fonts (port/fonts), the Layered brand art
-(assets/icon.png, docs/brand/patch/layered-patch-1024.png) and the in-game
+(the wordmark in docs/brand/logo) and the in-game
 settings panel's catalog (launcher/settings.json, the Python launcher's).
 
 Stdlib only, invoked at CMake build time by CMakeLists.txt. Ported from
@@ -109,8 +109,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Generate the Layered Affogato UI's font, art and catalog includes.")
     parser.add_argument("--fonts", required=True, help="Directory with the Orbitron/Rajdhani TTF files")
     parser.add_argument("--out-fonts", required=True, help="Output path for launcher_fonts.inc")
-    parser.add_argument("--art-icon", required=True, help="Path to assets/icon.png")
-    parser.add_argument("--art-patch", required=True, help="Path to docs/brand/patch/layered-patch-1024.png")
+    parser.add_argument("--art-logo", required=True, help="Path to docs/brand/logo/layered-logo-dark.png")
     parser.add_argument("--out-art", required=True, help="Output path for launcher_art.inc")
     parser.add_argument("--catalog", required=True, help="Path to launcher/settings.json")
     parser.add_argument("--out-catalog", required=True, help="Output path for settings_catalog.inc")
@@ -121,7 +120,7 @@ def main() -> None:
         [(os.path.join(args.fonts, name), symbol) for name, symbol in FONTS]))
     write_if_changed(args.out_art, blobs(
         "// Generated from the Layered brand PNGs by gen_launcher_assets.py. Do not edit.",
-        [(args.art_icon, "kArtIconPng"), (args.art_patch, "kArtPatchPng")]))
+        [(args.art_logo, "kArtLogoPng")]))
     write_if_changed(args.out_catalog, gen_catalog(args.catalog))
 
 

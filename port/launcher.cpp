@@ -7,7 +7,7 @@
  * The look is Deimos's native Affogato launcher (games/ac2aa/port/launcher.cpp)
  * in Layered's brand: the same 1280x720 stage rendered at the window's own
  * 16:9 pixel size, tunnel backdrop, chamfered panels and Orbitron/Rajdhani
- * fonts (affogato_ui.h), with the Layered icon and mission patch.
+ * fonts (affogato_ui.h), with the Layered wordmark.
  */
 
 #include "launcher.h"
@@ -81,7 +81,7 @@ struct DecodedImage {
 };
 
 /* Premultiplied RGBA resampler: area-averaged box filter when downscaling (keeps
-   the 1024px/256px brand art crisp at 720p..4K), bilinear when upscaling. */
+   the large brand art crisp at 720p..4K), bilinear when upscaling. */
 DecodedImage ResampleRgba(const DecodedImage& src, int dst_w, int dst_h) {
     DecodedImage out;
     if (src.rgba.empty() || src.w <= 0 || src.h <= 0 || dst_w <= 0 || dst_h <= 0) return out;
@@ -144,10 +144,10 @@ DecodedImage ResampleRgba(const DecodedImage& src, int dst_w, int dst_h) {
     return out;
 }
 
-/* The Layered icon and mission patch (assets/icon.png, docs/brand/patch), decoded once
+/* The Layered wordmark (docs/brand/logo), decoded once
    and kept resampled at the size last drawn. */
 struct BrandArt {
-    DecodedImage icon, patch, icon_scaled, patch_scaled;
+    DecodedImage logo, logo_scaled;
     bool loaded = false;
 
     void EnsureLoaded() {
@@ -163,17 +163,16 @@ struct BrandArt {
             }
             if (px) stbi_image_free(px);
         };
-        decode(kArtIconPng, kArtIconPngSize, &icon);
-        decode(kArtPatchPng, kArtPatchPngSize, &patch);
+        decode(kArtLogoPng, kArtLogoPngSize, &logo);
     }
 
-    static const DecodedImage& At(const DecodedImage& src, DecodedImage& scaled, int sz) {
-        if (sz <= 0 || src.rgba.empty()) return scaled;
-        if (scaled.w != sz || scaled.h != sz) scaled = ResampleRgba(src, sz, sz);
-        return scaled;
+    // The wordmark at `w` wide, keeping its aspect.
+    const DecodedImage& LogoAt(int w) {
+        EnsureLoaded();
+        const int h = logo.w > 0 ? (w * logo.h + logo.w / 2) / logo.w : 0;
+        if (w > 0 && h > 0 && (logo_scaled.w != w || logo_scaled.h != h)) logo_scaled = ResampleRgba(logo, w, h);
+        return logo_scaled;
     }
-    const DecodedImage& IconAt(int sz) { EnsureLoaded(); return At(icon, icon_scaled, sz); }
-    const DecodedImage& PatchAt(int sz) { EnsureLoaded(); return At(patch, patch_scaled, sz); }
 };
 
 BrandArt& Art() {
@@ -719,12 +718,11 @@ private:
         const auto I = [&](float v) { return int(std::round(v * s)); };
         const auto R = [&](const ui::RectF& r) -> ui::RectF { return {r.x * s, r.y * s, r.w * s, r.h * s}; };
 
-        // Brand top-left: the icon, LAYERED and the version.
-        const DecodedImage& icon = Art().IconAt(std::max(16, I(64.0f)));
-        if (!icon.rgba.empty()) cv.BlitRgba1To1(I(52.0f), I(40.0f), icon.rgba.data(), icon.w, icon.h);
-        ui::DrawTextCenteredV(cv, ui::kOrbitron900, Px(21), S(2.0f), "LAYERED", S(130.0f), S(46.0f), S(28.0f), ui::kText);
+        // Brand top-left: the wordmark and the version. (The art has a margin around the letters.)
+        const DecodedImage& logo = Art().LogoAt(std::max(64, I(207.0f)));
+        if (!logo.rgba.empty()) cv.BlitRgba1To1(I(49.0f), I(42.0f), logo.rgba.data(), logo.w, logo.h);
         ui::DrawTextCenteredV(cv, ui::kRajdhani600, Px(14), S(3.2f), "AC3 + SILENT LINE RECOMP \xc2\xb7 V" LAYERED_VERSION,
-                              S(130.0f), S(74.0f), S(22.0f), ui::kMute);
+                              S(52.0f), S(86.0f), S(22.0f), ui::kMute);
 
         // The menu: a SORTIE per game, then ASSEMBLY, DATA FOLDER, EXIT.
         for (int i = 0; i < TitleItemCount(); ++i) {
@@ -766,18 +764,12 @@ private:
             if (game) cv.FillRect(I(r.x / s + 348.0f), I(r.y / s + 25.0f), I(10.0f), I(10.0f), dot);
         }
 
-        // The mission patch over the tunnel.
-        const int patch_sz = std::max(32, I(296.0f));
-        const DecodedImage& patch = Art().PatchAt(patch_sz);
-        if (!patch.rgba.empty()) {
-            const float px = S(480.0f) + (S(764.0f) - float(patch_sz)) * 0.5f, py = S(102.0f);
-            cv.FillCircleAA(px + patch_sz * 0.5f, py + patch_sz * 0.5f + S(8.0f), patch_sz * 0.45f, {0, 0, 0, 88});
-            cv.BlitRgba1To1(int(std::round(px)), int(std::round(py)), patch.rgba.data(), patch.w, patch.h);
-        }
-
         // Readout: each game's disc and the shared memory card; the focused game's state.
-        const ui::RectF stat_p{S(520.0f), S(418.0f), S(348.0f), S(190.0f)};
-        const ui::RectF ready_p{S(886.0f), S(418.0f), S(318.0f), S(190.0f)};
+        // (centred on the menu beside it)
+        const ui::RectF first = TitleItemRect(0), last = TitleItemRect(TitleItemCount() - 1);
+        const float panel_y = (first.y + last.y + last.h - 190.0f) * 0.5f;
+        const ui::RectF stat_p{S(520.0f), S(panel_y), S(348.0f), S(190.0f)};
+        const ui::RectF ready_p{S(886.0f), S(panel_y), S(318.0f), S(190.0f)};
         cv.DrawChamferPanel(stat_p.x, stat_p.y, stat_p.w, stat_p.h, S(16.0f), ui::kPanelBg, ui::kLine, true, s);
         cv.DrawChamferPanel(ready_p.x, ready_p.y, ready_p.w, ready_p.h, S(16.0f), ui::kPanelBg, ui::kLine, true, s);
         cv.DrawRightSlantBox(stat_p.x + S(18.0f), stat_p.y + S(12.0f), S(114.0f), S(26.0f), S(13.0f),
