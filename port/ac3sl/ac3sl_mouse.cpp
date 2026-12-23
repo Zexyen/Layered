@@ -47,9 +47,10 @@ void RegisterAc3SlMouse() {
     cfg.gs_local_player_bytes = 1u;
     cfg.gs_replay_off = 0x1Du;
     cfg.human_count_addr = kGp - 0x4D6Cu;  // 0x0059D284
+    cfg.pad_base = 0x0035AEC0u;
 
     ConfigureMouseCamera(cfg);
-    ps2host::Override(0x001166E8u, AcInputUpdate, "SL native mouse capture & mouse weapon bindings");
+    ps2host::Override(0x001166E8u, AcInputUpdate, "SL native mouse capture & weapon bindings, controller layouts");
     ps2host::Override(0x00118988u, AcPitchUpdate, "SL native raw mouse camera yaw/pitch control");
     ps2host::Override(0x002EDB20u, ReticleDraw, "SL native mouse camera: align targeting reticle with displayed frame");
     ps2host::Override(0x001AD188u, PauseMenu, "SL pause menu: release mouse capture");

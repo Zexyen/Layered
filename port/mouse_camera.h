@@ -20,6 +20,7 @@
 #ifndef LAYERED_MOUSE_CAMERA_H
 #define LAYERED_MOUSE_CAMERA_H
 
+#include "controls.h"
 #include "ps2host/host.h"
 #include "ps2rt/types.h"
 
@@ -72,15 +73,10 @@ struct MouseCameraConfig {
     u32 gs_local_player_bytes = 2u;  // 2 in AC3 (s16), 1 in Silent Line (s8)
     u32 gs_replay_off = 0;           // 0 if replay is tracked only by call site
     u32 human_count_addr = 0;        // *(gp - ...) number of human ACs
-};
 
-/* Active-high DualShock 2 masks from the AC's live Key Assign table. */
-struct MouseActionMasks {
-    u16 change_weapon = 0;  // action 4 (default Triangle)
-    u16 fire_weapon = 0;    // action 6 (default Square)
-    u16 left_arm = 0;       // action 7 (default Circle: blade / left arm / event)
-    u16 look_up = 0;        // action 10 (default L2)
-    u16 look_down = 0;      // action 11 (default R2)
+    // The pads as the game last read them, 0x24 bytes a port (+0 status, 0 = ok;
+    // +1 mode, 0x7X = DualShock 2; +4 the sticks).
+    u32 pad_base = 0;
 };
 
 /* Result of applying raw mouse pixel deltas (dx, dy) to AC yaw & pitch. */
@@ -122,7 +118,7 @@ bool ShouldResetIdleTimer(u16 ac_state);
    LMB = fire weapon, RMB = left arm / blade / event, MMB = center camera,
    Wheel = change weapon. */
 u16 MapMouseButtons(u32 effective_buttons, float wheel, MouseWheelState& wheel_state,
-                    const MouseActionMasks& masks);
+                    const ActionMasks& masks);
 
 /* Live PC settings accessors (pc_settings.ini). */
 bool MouseLookEnabled();

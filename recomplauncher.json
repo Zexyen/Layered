@@ -529,6 +529,58 @@
       }
     },
     {
+      "id": "controller_layout",
+      "label": "Controller Layout",
+      "group": "Controls",
+      "help": "Classic uses the original PS2 controls. Classic + Analog keeps the in-game Key Assign buttons and adds twin-stick move and look. Modern uses an AC6-style twin-stick preset; L1 + D-pad purges the weapon (Right), left arm (Left) or extension (Down).",
+      "choices": [
+        {
+          "label": "Classic",
+          "set": {
+            "controller_layout": "classic"
+          }
+        },
+        {
+          "label": "Classic + Analog",
+          "set": {
+            "controller_layout": "classic_analog"
+          }
+        },
+        {
+          "label": "Modern (Twin-Stick)",
+          "set": {
+            "controller_layout": "modern"
+          }
+        }
+      ],
+      "defaults": {
+        "controller_layout": "classic"
+      }
+    },
+    {
+      "id": "invert_look_y",
+      "label": "Invert Look Y",
+      "group": "Controls",
+      "help": "Invert the right stick's vertical look in the Classic + Analog and Modern controller layouts.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "invert_look_y": "off"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "invert_look_y": "on"
+          }
+        }
+      ],
+      "defaults": {
+        "invert_look_y": "off"
+      }
+    },
+    {
       "id": "mouse_look",
       "label": "Mouse Camera",
       "group": "Controls",

@@ -12,6 +12,7 @@
 #include <string>
 
 #include "prompts.h"
+#include "purge.h"
 #include "ps2host/bindings.h"
 #include "ps2host/high_fps.h"
 #include "ps2host/hud.h"
@@ -36,6 +37,7 @@ constexpr int kMouseSensStep = 10;
 constexpr int kMouseSensDefault = 100;
 
 constexpr u16 kAcStateIdle = 0u;
+constexpr u32 kPadStride = 0x24u;
 
 MouseCameraConfig g_cfg{};
 bool g_configured = false;
@@ -165,15 +167,24 @@ u16 ReadActionMaskOrFallback(ps2host::Memory& mem, u32 key_table, u32 action_ind
     return single_bit ? assigned : ps2host::bindings::Bit(fallback_input);
 }
 
-MouseActionMasks ReadMouseActionMasks(ps2host::Memory& mem, u32 ac_base) {
+ActionMasks ReadActionMasks(ps2host::Memory& mem, u32 ac_base) {
     using namespace ps2host::bindings;
     const u32 table = ac_base + g_cfg.ac_key_table_off;
-    MouseActionMasks m;
+    ActionMasks m;
+    m.forward = ReadActionMaskOrFallback(mem, table, 0u, kUp);
+    m.back = ReadActionMaskOrFallback(mem, table, 1u, kDown);
+    m.turn_left = ReadActionMaskOrFallback(mem, table, 2u, kLeft);
+    m.turn_right = ReadActionMaskOrFallback(mem, table, 3u, kRight);
     m.change_weapon = ReadActionMaskOrFallback(mem, table, 4u, kTriangle);
+    m.boost = ReadActionMaskOrFallback(mem, table, 5u, kCross);
     m.fire_weapon = ReadActionMaskOrFallback(mem, table, 6u, kSquare);
     m.left_arm = ReadActionMaskOrFallback(mem, table, 7u, kCircle);
+    m.strafe_left = ReadActionMaskOrFallback(mem, table, 8u, kL1);
+    m.strafe_right = ReadActionMaskOrFallback(mem, table, 9u, kR1);
     m.look_up = ReadActionMaskOrFallback(mem, table, 10u, kL2);
     m.look_down = ReadActionMaskOrFallback(mem, table, 11u, kR2);
+    m.over_boost = ReadActionMaskOrFallback(mem, table, 12u, kR3);
+    m.extension = ReadActionMaskOrFallback(mem, table, 13u, kL3);
     return m;
 }
 
@@ -252,7 +263,7 @@ void RotateCameraOrbitPoint(float point[3], const float pivot[3], float dyaw, fl
 
 bool ShouldResetIdleTimer(u16 ac_state) { return ac_state == kAcStateIdle; }
 
-u16 MapMouseButtons(u32 effective_buttons, float wheel, MouseWheelState& wheel_state, const MouseActionMasks& masks) {
+u16 MapMouseButtons(u32 effective_buttons, float wheel, MouseWheelState& wheel_state, const ActionMasks& masks) {
     u16 out = 0;
     if (effective_buttons & 1u) out |= masks.fire_weapon;                    // LMB: Fire Weapon
     if (effective_buttons & 4u) out |= masks.left_arm;                       // RMB: Left Arm / Blade / Event
@@ -392,14 +403,6 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
     }
 
     ps2host::Memory& mem = ps2host::GuestMemory();
-    const u32 local_player = ReadLocalPlayerIndex(mem);
-    if (player != local_player) {
-        orig(c);
-        return;
-    }
-
-    ClearStepMouseDelta();
-
     const u64 frame = ps2host::FrameNumber();
     const u32 gs = g_cfg.game_state_base;
     const s32 human_count = g_cfg.human_count_addr ? s32(mem.Read(g_cfg.human_count_addr, 4)) : 1;
@@ -418,8 +421,33 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
     const u8 cam_mode = u8(mem.Read(cam_base + g_cfg.cam_mode_off, 1));
 
     const bool human = !is_ilink && !is_replay && s32(player) < human_count;
-    const bool controllable = human && input_clear == 0 && input_locked == 0 && loading == 0 && pause == 0 &&
-                              ac_ap > 0 && cam_mode <= 1u;
+    const bool playing = human && input_clear == 0 && input_locked == 0 && loading == 0 && pause == 0;
+    const bool controllable = playing && ac_ap > 0 && cam_mode <= 1u;
+
+    // The controller layout, for either split screen player (each on their own port).
+    const u32 pad = g_cfg.pad_base + player * kPadStride;
+    if (playing && player < 2u && !ps2host::PcMenuOpen() && !ps2host::hud::EditorOn() && mem.Read(pad, 1) == 0u &&
+        (mem.Read(pad + 1u, 1) & 0xF0u) == 0x70u) {
+        u8 sticks[4];
+        for (u32 i = 0; i < 4u; ++i) sticks[i] = u8(mem.Read(pad + 4u + i, 1));
+        const u16 before = u16(c.r[5]);
+        // (Modern takes the controller's buttons out: a purge key's combo, player 1's, stays whole)
+        const u16 purge = player == 0u ? u16(before & PurgeKeyButtons()) : u16(0);
+        const u16 after = ApplyControllerLayout(player, before, sticks, ReadActionMasks(mem, ac_base)) | purge;
+        if (after != before) {
+            c.r[5] = after;
+            // The caller's s0 is this player's entry in its buttons array, which it records next for the
+            // replay: a replay plays them back without the layout.
+            mem.Write(u32(c.r[16]), after, 2);
+        }
+    }
+
+    if (player != ReadLocalPlayerIndex(mem)) {
+        orig(c);
+        return;
+    }
+
+    ClearStepMouseDelta();
 
     if (controllable && !ps2host::PcMenuOpen() && !ps2host::hud::EditorOn()) {
         g_last_live_gameplay_frame = frame;
@@ -465,7 +493,7 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
                     std::fabs(g_frame_mouse_dy) > 1.0f) {
                     NotifyKeyboardMouseActivity();
                 }
-                const MouseActionMasks masks = ReadMouseActionMasks(mem, ac_base);
+                const ActionMasks masks = ReadActionMasks(mem, ac_base);
                 const u16 mouse_btns = MapMouseButtons(effective_buttons, mouse.wheel, g_wheel_state, masks);
                 buttons |= mouse_btns;
                 if (MouseLogEnabled() && (mouse_btns != 0u || g_frame_mouse_dx != 0.0f || g_frame_mouse_dy != 0.0f)) {

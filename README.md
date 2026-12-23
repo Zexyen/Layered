@@ -73,6 +73,10 @@ alongside [Phobos](https://github.com/Zexyen/Phobos) (*Armored Core 2*) and
 - **High frame rates:** the FRAME RATE setting (120 or the display's rate)
   draws interpolated pictures between the game's 60 steps in missions; menus,
   the garage, loading and movies stay at 60.
+- **Controller layouts:** CONTROLS > Controller layout is Classic (the games'
+  own), Classic + Analog (the in-game Key Assign buttons plus twin sticks) or
+  Modern (an *Armored Core VI*-style twin-stick preset, with L1 + the D-pad
+  purging parts) in missions and the arena; menus stay as they were.
 - **Resolution scaling:** RESOLUTION 1X to 6X (4K) from the engine's GPU
   renderer.
 - **In-window dual-game launcher:** Launching `layered` opens the unified
@@ -95,6 +99,7 @@ engine/             ps2-port-engine submodule (shared lifter, vurecomp, host, Vu
 port/               Shared C++ port layer linked once into `layered`
   layered_main.cpp  Unified entry point, CLI selector, disc auto-detection
   launcher.cpp      In-window dual-game selector & disc verification UI
+  controls          Controller layouts: Classic, Classic + Analog, Modern
   settings_panel    In-game PC SETTINGS panel (F9) from launcher/settings.json
   common_overrides  Shared Vulkan / fast-load / VU1 / texture upscale defaults
   ac3/              Armored Core 3 (SLUS_204.35) overrides & IOP sound setup

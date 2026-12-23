@@ -494,4 +494,35 @@ F9 PC SETTINGS panel's CONTROLS tab and `recomplauncher.json`):
 | Pitch clamp constants (`+0x10`/`+0x14`) | `0x004F4A40` (`±1.1781`) | `0x003401E0` (`±1.1781`) |
 | Camera array (stride `0x100`) | `0x00427900` | `0x0034B280` |
 | Game state (`loading`/`mode`/`pause`/`local`) | `0x005B5690` (`+0x13`/`+0x1C`/`+0x1F`/`+0x28` s16) | `0x004D1A00` (`+0x12`/`+0x1B`/`+0x20`/`+0x28` s8, replay `+0x1D`) |
+| Pads as last read (stride `0x24`: `+0` status, `+1` mode, `+4` sticks) | `0x005B01A0` | `0x0035AEC0` |
 | Human player count (`*(gp - ...)`) | `0x005F1804` (`gp - 0x41EC`) | `0x0059D284` (`gp - 0x4D6C`) |
+
+## Controller layouts
+
+`port/controls.cpp` (settings `controller_layout`, `invert_look_y`; from Phobos
+and Deimos) translates a player's controller in the live AC input update above:
+
+- **Classic + Analog** keeps every button (the in-game Key Assign's) and adds
+  twin sticks: left moves and strafes, right turns and looks.
+- **Modern** replaces the controller's buttons with *Armored Core VI*'s TYPE A: R2
+  fire, L2 / Triangle left arm, R1 weapon change, L1 extension, Cross / Circle
+  boost, L3 Over Boost, R3 centre camera, through the live Key Assign table.
+- Both games add D-pad bits for the left stick (beyond `0x40` of centre) to the
+  buttons before the AC reads them: AC3 `F_00257860`, Silent Line `F_0014A190`.
+  Both layouts take them out, or strafing would turn as well.
+- The caller records its own copy of the buttons for the replay after the update
+  (AC3 at `0x0026FC60`, Silent Line `F_001AD960`), so the translated ones are
+  written back to it (the caller's `s0`).
+- Key Assign's table holds 14 actions: forward, back, turn left, turn right,
+  weapon change, boost, fire, left arm, strafe left, strafe right, look up, look
+  down, Over Boost, extension. A new game's (both games, read in the first mission):
+  Up, Down, Left, Right, Triangle, Cross, Square, Circle, L1, R1, L2, R2, R3, L3.
+- Purging a part takes L1 + R1 + L2 + R2 held (`0x0F00`, whatever Key Assign
+  says) as its action's button goes down (AC3 reads held at AC `+0xB4`, pressed at
+  `+0xB8`). Modern gives those buttons other actions, so L1 + its D-pad purges:
+  Right the weapon (action 4), Left the left arm (7), Down the extension (13). A
+  press holds the shoulders one step, then the action too for one; one still held
+  from a menu, or of two directions, does nothing.
+- Modern's L1 alone is the extension as it is let go, so that a purge does not use
+  it first. Both games take the extension as its button goes down (AC3 `F_001746F0`,
+  Silent Line `F_00101E10`), so holding it never mattered.
