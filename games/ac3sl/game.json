@@ -1,7 +1,7 @@
 {
   "name": "Silent Line: Armored Core (SLUS-20644)",
   "title": "Silent Line: Armored Core",
-  "version": "0.2.1",
+  "version": "0.3",
   "iso": "../../Silent Line - Armored Core (USA).chd",
   "executable": "SLUS_206.44",
   "executable_sha256": "50855902c33cf83b018f97650bd1ca5cd32f32fbc8e3f52bfd011ab892b017e4",
