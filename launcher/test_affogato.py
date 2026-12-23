@@ -337,7 +337,7 @@ class Server(unittest.TestCase):
         self.assertNotIn(b"{{TOKEN}}", page)
         shutil.copytree(os.path.join(affogato.REPO, "assets"), os.path.join(self.root, "assets"))
         shutil.copytree(os.path.join(affogato.REPO, "docs", "brand"), os.path.join(self.root, "docs", "brand"))
-        self.assertEqual(self.request("GET", "/patch.png", token=False)[0], 200)
+        self.assertEqual(self.request("GET", "/logo.svg", token=False)[0], 200)
         self.assertEqual(self.request("GET", "/icon.png", token=False)[0], 200)
         for path in ("/../launcher/affogato.py", "/fonts/x", "/launcher/affogato.py", "/fonts/../index.html",
                      "/%2e%2e/README.md", "/settings.json"):

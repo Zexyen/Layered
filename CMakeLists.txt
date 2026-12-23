@@ -64,15 +64,13 @@ set(LAYERED_LAUNCHER_ART_INC ${LAYERED_LAUNCHER_GEN_DIR}/launcher_art.inc)
 set(LAYERED_SETTINGS_CATALOG_INC ${LAYERED_LAUNCHER_GEN_DIR}/settings_catalog.inc)
 set(LAYERED_SETTINGS_JSON ${CMAKE_CURRENT_LIST_DIR}/launcher/settings.json)
 set(LAYERED_FONTS_DIR ${CMAKE_CURRENT_LIST_DIR}/port/fonts)
-set(LAYERED_ART_ICON ${CMAKE_CURRENT_LIST_DIR}/assets/icon.png)
-set(LAYERED_ART_PATCH ${CMAKE_CURRENT_LIST_DIR}/docs/brand/patch/layered-patch-1024.png)
+set(LAYERED_ART_LOGO ${CMAKE_CURRENT_LIST_DIR}/docs/brand/logo/layered-logo-dark.png)
 add_custom_command(
     OUTPUT ${LAYERED_LAUNCHER_FONTS_INC} ${LAYERED_LAUNCHER_ART_INC} ${LAYERED_SETTINGS_CATALOG_INC}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/port/gen_launcher_assets.py
             --fonts ${LAYERED_FONTS_DIR}
             --out-fonts ${LAYERED_LAUNCHER_FONTS_INC}
-            --art-icon ${LAYERED_ART_ICON}
-            --art-patch ${LAYERED_ART_PATCH}
+            --art-logo ${LAYERED_ART_LOGO}
             --out-art ${LAYERED_LAUNCHER_ART_INC}
             --catalog ${LAYERED_SETTINGS_JSON}
             --out-catalog ${LAYERED_SETTINGS_CATALOG_INC}
@@ -81,8 +79,7 @@ add_custom_command(
             ${LAYERED_FONTS_DIR}/orbitron-900.ttf
             ${LAYERED_FONTS_DIR}/rajdhani-600.ttf
             ${LAYERED_FONTS_DIR}/rajdhani-700.ttf
-            ${LAYERED_ART_ICON}
-            ${LAYERED_ART_PATCH}
+            ${LAYERED_ART_LOGO}
             ${LAYERED_SETTINGS_JSON}
     COMMENT "Generating the Layered Affogato UI's fonts, art and settings catalog")
 
@@ -113,6 +110,9 @@ set(LAYERED_PORT_SOURCES
 )
 if(WIN32)
     list(APPEND LAYERED_PORT_SOURCES ${CMAKE_CURRENT_LIST_DIR}/port/layered.rc)
+    # The resource compiler doesn't track the .ico, so a reused build tree would keep the old one.
+    set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/port/layered.rc PROPERTIES
+        OBJECT_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/assets/icon.ico)
 endif()
 
 # The window icon: assets/icon.png's bytes as a C++ array (layered_icon.inc).

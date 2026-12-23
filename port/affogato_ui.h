@@ -452,7 +452,7 @@ struct Canvas {
         StrokePolygon(poly, 4, border, border_thick);
     }
 
-    // Fast 1:1 RGBA alpha-blended sprite blit (for pre-scaled brand icons & patches).
+    // Fast 1:1 RGBA alpha-blended sprite blit (for pre-scaled brand art).
     void BlitRgba1To1(int dx, int dy, const u8* src, int sw, int sh) {
         if (!src || sw <= 0 || sh <= 0) return;
         const int x0 = std::max(0, dx);
@@ -473,7 +473,7 @@ struct Canvas {
         }
     }
 
-    // Bilinear alpha-blended RGBA image blit (for the icon & mission patch).
+    // Bilinear alpha-blended RGBA image blit (for the brand art).
     void BlitRgba(float dx, float dy, float dw, float dh, const u8* src, int sw, int sh, float opacity = 1.0f) {
         if (!src || sw <= 0 || sh <= 0 || dw <= 0.0f || dh <= 0.0f) return;
         const int x0 = std::max(0, int(std::floor(dx)));

@@ -1,6 +1,11 @@
 # Layered
 
-<p align="center"><img src="docs/brand/patch/layered-patch-512.png" alt="Nest Program: Layered mission patch" width="256"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/brand/logo/layered-logo-light.svg">
+    <img src="docs/brand/logo/layered-logo-dark.svg" alt="Layered" width="480">
+  </picture>
+</p>
 
 <p>
   <a href="https://github.com/Zexyen/NEST"><img alt="Launch with NEST" src="https://img.shields.io/badge/NEST-Armored_Core_Launcher-18181b?style=for-the-badge" height="48"></a>
