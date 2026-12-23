@@ -7,9 +7,8 @@
     {
       "id": "ac3",
       "label": "Your disc image (.iso, .chd, or .cue with .bin) of Armored Core 3 (USA), serial SLUS-20435.",
-      "help": "NTSC-U PlayStation 2 release (SLUS-20435). Verified by SYSTEM.CNF and the SLUS_204.35 SHA-256. Optional: add the game or games you own.",
+      "help": "NTSC-U PlayStation 2 release (SLUS-20435). Verified by SYSTEM.CNF and the SLUS_204.35 SHA-256.",
       "role": "game",
-      "optional": true,
       "formats": [
         {
           "type": "file",
@@ -32,9 +31,8 @@
     {
       "id": "ac3sl",
       "label": "Your disc image (.iso, .chd, or .cue with .bin) of Silent Line: Armored Core (USA), serial SLUS-20644.",
-      "help": "NTSC-U PlayStation 2 release (SLUS-20644). Verified by SYSTEM.CNF and the SLUS_206.44 SHA-256. Optional: add the game or games you own.",
+      "help": "NTSC-U PlayStation 2 release (SLUS-20644). Verified by SYSTEM.CNF and the SLUS_206.44 SHA-256.",
       "role": "game",
-      "optional": true,
       "formats": [
         {
           "type": "file",
@@ -68,6 +66,34 @@
       "--disc-ac3sl={input:ac3sl}"
     ]
   },
+  "games": [
+    {
+      "id": "ac3",
+      "name": "Armored Core 3",
+      "console": "ps2",
+      "args": [
+        "--title=ac3",
+        "--disc",
+        "{input:ac3}"
+      ],
+      "inputs": [
+        "ac3"
+      ]
+    },
+    {
+      "id": "ac3sl",
+      "name": "Silent Line: Armored Core",
+      "console": "ps2",
+      "args": [
+        "--title=ac3sl",
+        "--disc",
+        "{input:ac3sl}"
+      ],
+      "inputs": [
+        "ac3sl"
+      ]
+    }
+  ],
   "system": {
     "windows": {
       "version": "10",
