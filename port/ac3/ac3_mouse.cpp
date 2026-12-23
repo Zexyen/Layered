@@ -47,9 +47,10 @@ void RegisterAc3Mouse() {
     cfg.gs_local_player_bytes = 2u;
     cfg.gs_replay_off = 0u;
     cfg.human_count_addr = kGp - 0x41ECu;  // 0x005F1804
+    cfg.pad_base = 0x005B01A0u;
 
     ConfigureMouseCamera(cfg);
-    ps2host::Override(0x00167878u, AcInputUpdate, "AC3 native mouse capture & mouse weapon bindings");
+    ps2host::Override(0x00167878u, AcInputUpdate, "AC3 native mouse capture & weapon bindings, controller layouts");
     ps2host::Override(0x0016E188u, AcPitchUpdate, "AC3 native raw mouse camera yaw/pitch control");
     ps2host::Override(0x001274B0u, ReticleDraw, "AC3 native mouse camera: align targeting reticle with displayed frame");
     ps2host::Override(0x002727E8u, PauseMenu, "AC3 pause menu: release mouse capture");

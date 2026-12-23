@@ -165,6 +165,10 @@ class Validation(unittest.TestCase):
         ok(self.catalog, "mouse_sensitivity", "100")
         ok(self.catalog, "mouse_sensitivity", "200")
         ok(self.catalog, "invert_mouse_y", "on")
+        for layout in ("classic", "classic_analog", "modern"):
+            ok(self.catalog, "controller_layout", layout)
+        self.bad("controller_layout", "dualshock")
+        ok(self.catalog, "invert_look_y", "on")
         self.bad("mouse_sensitivity", "5")
         self.bad("mouse_sensitivity", "210")
         self.bad("mouse_sensitivity", "105")
@@ -182,6 +186,8 @@ class Validation(unittest.TestCase):
                     self.assertTrue(row["default"] == "NONE" or row["default"] in self.catalog["key_names"].values())
         rows = affogato.catalog_rows(self.catalog)
         self.assertIn("button_prompts", rows)
+        self.assertIn("controller_layout", rows)
+        self.assertIn("invert_look_y", rows)
         self.assertIn("mouse_look", rows)
         self.assertIn("mouse_sensitivity", rows)
         self.assertIn("invert_mouse_y", rows)
@@ -194,9 +200,8 @@ class Validation(unittest.TestCase):
         bound = [r["default"] for r in keyboard if r["default"] != "NONE"]
         self.assertEqual(len(bound), len(set(bound)))     # (no two inputs on one default key)
         self.assertNotIn("limiter", json.dumps(self.catalog).lower())   # (AC2's, not AC3's or Silent Line's)
-        for dropped in ("native_renderer", "hud_layout", "menu_layout", "hd_fonts", "controller_layout",
-                        "update_check", "ac2_save_dir", "bind.keyboard.play.up",
-                        "renderer", "vu_fast"):
+        for dropped in ("native_renderer", "hud_layout", "menu_layout", "hd_fonts", "update_check", "ac2_save_dir",
+                        "bind.keyboard.play.up", "renderer", "vu_fast"):
             self.assertNotIn(dropped, rows)
         for key in rows:        # (no setting names an AC2-only option or the other port)
             self.assertNotRegex(json.dumps(rows[key]), r"Deimos|Phobos|AC2")

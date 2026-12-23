@@ -1,9 +1,15 @@
 #ifndef LAYERED_PURGE_H
 #define LAYERED_PURGE_H
 
+#include "ps2host/bindings.h"
 #include "ps2rt/types.h"
 
 namespace layered {
+
+/* Held for a purge, whatever Key Assign says: L1 + R1 + L2 + R2. */
+constexpr u16 kPurgeShoulders =
+    ps2host::bindings::Bit(ps2host::bindings::kL1) | ps2host::bindings::Bit(ps2host::bindings::kR1) |
+    ps2host::bindings::Bit(ps2host::bindings::kL2) | ps2host::bindings::Bit(ps2host::bindings::kR2);
 
 /* The keyboard's purge keys (KEYBOARD: bind.keyboard.game.purge_*): each one
    key for a purge combo. Both games purge when, with L1 + R1 + L2 + R2 held
@@ -14,6 +20,9 @@ namespace layered {
    Up, Down, Left, Right, weapon change ...), read at the press: a reassigned
    button is the one held. */
 void RegisterPurgeKeys(u32 key_table);
+
+/* The combo the purge keys hold now (0: none). */
+u16 PurgeKeyButtons();
 
 }  // namespace layered
 

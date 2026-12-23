@@ -1,6 +1,7 @@
 /*
  * Unit tests for port/mouse_camera.cpp (native raw mouse camera, 3rd-person
- * orbit rotation, mouse weapon bindings, and capture lifecycle for AC3 & SL).
+ * orbit rotation, mouse weapon bindings, and capture lifecycle for AC3 & SL)
+ * and port/controls.cpp (controller layouts).
  *
  * Build & run:
  *   cmake --build <dir> --target layered_mouse_tests && <dir>/layered_mouse_tests
@@ -62,6 +63,7 @@ bool g_mouse_captured = false;
 bool g_mouse_available = true;
 ps2host::HostMouseState g_mouse{};
 int g_kbm_activity_count = 0;
+u16 g_purge_buttons = 0;
 
 void ResetMockState() {
     g_settings.clear();
@@ -140,6 +142,8 @@ bool TakeHostMouse(HostMouseState* state) {
     return true;
 }
 
+void SetControllerFilter(void (*)(HostPadState*)) {}
+
 void AddPortOptions(const std::vector<PortOption>& options) {
     g_port_options.insert(g_port_options.end(), options.begin(), options.end());
 }
@@ -166,6 +170,8 @@ bool EditorOn() { return g_hud_editor_on; }
 
 namespace layered {
 void NotifyKeyboardMouseActivity() { ++g_kbm_activity_count; }
+u16 PurgeKeyButtons() { return g_purge_buttons; }
+void NotifyControllerActivity(const ps2host::HostPadState&) {}
 }  // namespace layered
 
 namespace {
@@ -192,6 +198,7 @@ layered::MouseCameraConfig MakeAc3Config() {
     cfg.gs_local_player_bytes = 2u;
     cfg.gs_replay_off = 0u;
     cfg.human_count_addr = 0x005F1804u;
+    cfg.pad_base = 0x005B01A0u;
     return cfg;
 }
 
@@ -215,6 +222,7 @@ layered::MouseCameraConfig MakeSlConfig() {
     cfg.gs_local_player_bytes = 1u;
     cfg.gs_replay_off = 0x1Du;
     cfg.human_count_addr = 0x0059D284u;
+    cfg.pad_base = 0x0035AEC0u;
     return cfg;
 }
 
@@ -288,7 +296,7 @@ void TestPureMathAndOrbitAlignment() {
 
 void TestMouseButtonsAndWheelPulses() {
     using namespace ps2host::bindings;
-    layered::MouseActionMasks m;
+    layered::ActionMasks m;
     m.change_weapon = Bit(kTriangle);
     m.fire_weapon = Bit(kSquare);
     m.left_arm = Bit(kCircle);
@@ -586,6 +594,180 @@ void TestEndToEndGameConfig(const layered::MouseCameraConfig& cfg) {
     CHECK(s_seen_buttons == 0u);
 }
 
+// The controller layouts, through the same live input hook.
+void TestControllerLayouts(const layered::MouseCameraConfig& cfg) {
+    using namespace ps2host::bindings;
+    ResetMockState();
+    std::memset(g_mem->rdram(), 0, ps2host::kRdramSize);
+    layered::ConfigureMouseCamera(cfg);
+    ps2host::SetSetting("mouse_look", "off");       // (the layouts don't need the mouse)
+    g_mem->Write(cfg.human_count_addr, 1u, 4);
+    g_mem->Write(cfg.ac_array_base + cfg.ac_ap_off, 8000u, 4);
+
+    constexpr u32 kEntry = 0x01000000u;     // the caller's buttons array (s0: this player's entry)
+    static u16 s_seen = 0;
+    // One pad read, then one game step. `sticks` right X, Y, left X, Y; `keys` the keyboard's.
+    struct Pad { u16 buttons = 0; u8 sticks[4] = {0x80, 0x80, 0x80, 0x80}; };
+    auto read = [&](const Pad& pad, u32 player) {
+        ++g_frame;
+        ps2host::HostPadState s;
+        s.buttons = pad.buttons;
+        s.port = u8(player);
+        layered::LayoutControllerFilter(&s);
+        const u32 at = cfg.pad_base + player * 0x24u;
+        g_mem->Write(at + 1u, 0x79u, 1);
+        for (u32 i = 0; i < 4u; ++i) g_mem->Write(at + 4u + i, pad.sticks[i], 1);
+    };
+    auto game_step = [&](u16 buttons, u32 player = 0, u32 ra = 0) {
+        g_mem->Write(kEntry, buttons, 4);
+        lifted::Context c{};
+        c.r[4] = player;
+        c.r[5] = buttons;
+        c.r[16] = kEntry;
+        c.r[31] = ra ? ra : cfg.ra_live_input;
+        layered::OnAcInputUpdate(c, [](lifted::Context& cc) { s_seen = u16(cc.r[5]); });
+        return s_seen;
+    };
+    auto step = [&](const Pad& pad, u16 dpad = 0, u16 keys = 0, u32 player = 0) {
+        read(pad, player);
+        return game_step(u16(pad.buttons | dpad | keys), player);
+    };
+    const u16 up = Bit(kUp), left = Bit(kLeft), right = Bit(kRight), l1 = Bit(kL1), r1 = Bit(kR1), l2 = Bit(kL2),
+              r2 = Bit(kR2), cross = Bit(kCross), circle = Bit(kCircle), square = Bit(kSquare),
+              triangle = Bit(kTriangle), l3 = Bit(kL3), r3 = Bit(kR3), start = Bit(kStart);
+    const Pad strafe_look{0, {0x80, 0x00, 0x00, 0x80}};     // left stick left, right stick up
+    const Pad forward_turn{0, {0xFF, 0x80, 0x80, 0x00}};    // left stick up, right stick right
+
+    // Classic (the default): the pad as it is, the game's own left stick D-pad with it.
+    CHECK(step({u16(r2 | circle)}) == u16(r2 | circle));
+    CHECK(step(strafe_look, left) == left);
+
+    // Classic + Analog: buttons kept, the left stick strafes instead of turning, a held D-pad still turns.
+    ps2host::SetSetting("controller_layout", "classic_analog");
+    CHECK(step({u16(r2 | circle)}) == u16(r2 | circle));
+    CHECK(step(strafe_look, left) == u16(l1 | l2));
+    CHECK(step(forward_turn, up) == u16(up | right));
+    CHECK(step({left, {0x80, 0x80, 0x00, 0x80}}, left) == u16(left | l1));
+    ps2host::SetSetting("invert_look_y", "on");
+    CHECK(step(strafe_look, left) == u16(l1 | r2));
+    ps2host::SetSetting("invert_look_y", "off");
+
+    // Modern: every button as Armored Core VI's TYPE A, through the default Key Assign.
+    ps2host::SetSetting("controller_layout", "modern");
+    CHECK(step(strafe_look, left) == u16(l1 | l2));
+    CHECK(step({r2}) == square);
+    CHECK(step({l2}) == circle);
+    CHECK(step({triangle}) == circle);
+    CHECK(step({r1}) == triangle);
+    CHECK(step({cross}) == cross);
+    CHECK(step({circle}) == cross);
+    CHECK(step({l3}) == r3);
+    CHECK(step({r3}) == u16(l2 | r2));
+    CHECK(step({start}) == start);
+    CHECK(step({square}) == 0u);
+    CHECK(step({r2}, 0, r1) == u16(square | r1));       // (the keyboard's keys stay Classic)
+    CHECK(g_mem->Read(kEntry, 4) == u32(square | r1));  // (what the game records for the replay)
+
+    // L1: the extension as it is let go, once, a tap between two steps too.
+    step({});
+    CHECK(step({l1}) == 0u);
+    CHECK(step({l1}) == 0u);
+    CHECK(step({}) == l3);
+    CHECK(step({}) == 0u);
+    read({l1}, 0);
+    CHECK(step({}) == l3);
+    CHECK(step({}) == 0u);
+
+    // L1 + the D-pad purges: the shoulders, then the part's button going down, once a press; no extension.
+    const u16 down = Bit(kDown), shoulders = u16(l1 | r1 | l2 | r2);
+    for (const auto& [press, action] : {std::pair{right, triangle}, std::pair{left, circle}, std::pair{down, l3}}) {
+        CHECK(step({press}, press) == 0u);                  // (the D-pad alone: nothing)
+        CHECK(step({u16(l1 | press)}, press) == 0u);        // (nor held before L1)
+        step({l1});
+        step({l1});
+        const Pad both{u16(l1 | press)};
+        CHECK(step(both, press) == shoulders);
+        CHECK(step(both, press) == u16(shoulders | action));
+        CHECK(step(both, press) == 0u);
+        CHECK(step({u16(l1 | press | up)}) == 0u);
+        CHECK(step(both) == 0u);
+        step({l1});
+        step({l1});
+        CHECK(step(both) == shoulders);                     // (again, L1 never let go)
+        CHECK(step({}) == u16(shoulders | action));         // (a tap)
+        CHECK(step({}) == 0u);
+        step({});
+    }
+    CHECK(step({u16(l1 | left)}) == shoulders);             // (both at once)
+    step({});
+    step({});
+    step({});
+    step({u16(l1 | l2)});
+    CHECK(step({u16(l1 | l2 | left)}) == shoulders);        // (L2 holding the left arm's button already)
+    CHECK(step({u16(l1 | l2)}) == u16(shoulders | circle));
+    CHECK(step({l2}) == circle);
+    step({});
+    step({l1});
+    CHECK(step({u16(l1 | left | down)}) == 0u);             // (which part?)
+    CHECK(step({u16(l1 | left)}) == 0u);
+    CHECK(step({}) == 0u);
+    step({});
+    g_frame += 60;                                          // (held from the pause menu)
+    CHECK(step({u16(l1 | down)}) == 0u);
+    CHECK(step({u16(l1 | down)}) == 0u);
+    CHECK(step({}) == 0u);
+    step({l1});
+    g_frame += 60;                                          // (let go in it)
+    CHECK(step({}) == 0u);
+    step({});
+    CHECK(step(strafe_look, left) == u16(l1 | l2));         // (the stick's D-pad is not the D-pad)
+
+    // A purge key while the controller fires: the combo stays whole.
+    g_purge_buttons = u16(l1 | r1 | l2 | r2 | triangle);
+    CHECK(step({r2}, 0, g_purge_buttons) == u16(square | g_purge_buttons));
+    g_purge_buttons = 0;
+
+    // A button let go between the game's pad read and its step: no Classic action (Circle: left arm).
+    step({});
+    read({circle}, 0);
+    read({}, 0);
+    CHECK(game_step(circle) == 0u);
+    // Unplugged with a button held: let go.
+    step({r2});
+    g_frame += 10;
+    CHECK(game_step(0) == 0u);
+
+    // The live Key Assign table: Fire Weapon on L1, Strafe left on Square.
+    const u32 table = cfg.ac_array_base + cfg.ac_key_table_off;
+    g_mem->Write(table + 2u * 6u, l1, 2);
+    g_mem->Write(table + 2u * 8u, square, 2);
+    CHECK(step({r2}) == l1);
+    CHECK(step(strafe_look, left) == u16(square | l2));
+    g_mem->Write(table + 2u * 6u, 0u, 2);
+    g_mem->Write(table + 2u * 8u, 0u, 2);
+
+    // Split screen's second player on their own pad; with one human the second AC is the game's.
+    CHECK(step({r2}, 0, 0, 1) == r2);
+    g_mem->Write(cfg.human_count_addr, 2u, 4);
+    CHECK(step({r2}, 0, 0, 1) == square);
+    g_mem->Write(cfg.human_count_addr, 1u, 4);
+
+    // Replays, pauses and locked input: the buttons as the game has them.
+    read({r2}, 0);
+    CHECK(game_step(r2, 0, 0x00123456u) == r2);
+    for (const u32 flag : {cfg.gs_pause_off, cfg.gs_input_locked_off, cfg.gs_loading_off}) {
+        g_mem->Write(cfg.game_state_base + flag, 1u, 1);
+        CHECK(step({r2}) == r2);
+        g_mem->Write(cfg.game_state_base + flag, 0u, 1);
+    }
+    CHECK(step({r2}) == square);
+
+    // No controller in the port (status, mode 0): its zeroed sticks are not pushed.
+    g_mem->Write(cfg.pad_base + 1u, 0u, 1);
+    g_mem->Write(cfg.pad_base + 4u, 0u, 4);
+    CHECK(game_step(up) == up);
+}
+
 }  // namespace
 
 int main() {
@@ -596,6 +778,8 @@ int main() {
     TestMouseButtonsAndWheelPulses();
     TestEndToEndGameConfig(MakeAc3Config());
     TestEndToEndGameConfig(MakeSlConfig());
+    TestControllerLayouts(MakeAc3Config());
+    TestControllerLayouts(MakeSlConfig());
 
     // Port options registered once.
     CHECK(g_port_options.size() == 3u);
