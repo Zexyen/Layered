@@ -157,7 +157,7 @@ void SyncV(lifted::Context& c) { hf::SyncV(c, F_002D8CC8); }
 }  // namespace
 
 void RegisterAc3HighFps() {
-    hf::Configure({kGp - 0x42F0, -0x40, Matrices});
+    hf::Configure({kGp - 0x42F0, -0x40, Matrices, 0x00559980u, kGp - 0x50BC});
     ps2host::Override(0x002D8CC8u, SyncV, "AC3 high fps: sceGsSyncV blank");
     ps2host::Override(0x00261230u, Flip, "AC3 high fps: 60 outside the mission loop");
     ps2host::Override(0x00264380u, Kick, "AC3 high fps: place camera and bones around the list kick");

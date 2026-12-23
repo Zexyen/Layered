@@ -35,6 +35,9 @@ struct Game {
     // The matrices (64 bytes) the step just made; `layout` changes when their
     // addresses may now hold other things (then nothing is blended).
     void (*matrices)(std::vector<u32>& out, u32& layout);
+    // The sprites the draw places itself (effects): the list's pointers and
+    // where its count is. A sprite's +0x1C is the matrix it hangs from.
+    u32 sprites, sprite_count;
     // Further than this in a step (the game's units): a cut, not motion.
     float cut = 50.0f;
 };

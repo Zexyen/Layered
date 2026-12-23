@@ -36,7 +36,9 @@ bool g_cut = false;       // the camera cut in the last step: the picture as the
 float g_t = 1.0f;         // the last draw's place between the steps (1: the last step)
 std::vector<u32> g_views; // the views the draw copied its camera from
 Snapshot g_before, g_last;
+Snapshot g_parents_before, g_parents_last;   // the sprites' parents, as the last two steps left them
 std::vector<Placed> g_placed;
+std::vector<Placed> g_parents_placed;        // (for the draw alone)
 
 u32 Read32(u32 at) {
     u32 v = 0;
@@ -51,67 +53,78 @@ bool Blending() {
     return blend && g_t < 1.0f && ps2host::HighFpsActive();
 }
 
-void Put(u32 at, const float* m) {
+void Put(std::vector<Placed>& placed_list, u32 at, const float* m) {
     u8* p = generated::RamPointer(at, 64);
     if (!p) return;
     Placed placed{at, {}, {}};
     std::memcpy(placed.was.data(), p, 64);
     std::memcpy(p, m, 64);
     std::memcpy(placed.placed.data(), p, 64);
-    g_placed.push_back(placed);
+    placed_list.push_back(placed);
 }
 
 /* Back as the steps left it - where it is still as placed. */
-void PutBack() {
-    for (auto it = g_placed.rbegin(); it != g_placed.rend(); ++it) {
+void PutBack(std::vector<Placed>& placed_list) {
+    for (auto it = placed_list.rbegin(); it != placed_list.rend(); ++it) {
         u8* p = generated::RamPointer(it->at, 64);
         if (p && std::memcmp(p, it->placed.data(), 64) == 0) std::memcpy(p, it->was.data(), 64);
     }
-    g_placed.clear();
+    placed_list.clear();
 }
 
 void Forget() {
     g_before.valid = g_last.valid = false;
+    g_parents_before.valid = g_parents_last.valid = false;
     g_t = 1.0f;
     g_views.clear();
 }
 
 void Leave(const char* why) {
-    PutBack();
+    PutBack(g_placed);
     Forget();
     ps2host::HighFpsLeave(why);
     g_on = g_skip = false;
 }
 
-void TakeDown() {
-    std::swap(g_before, g_last);
-    g_last.at.clear();
-    g_last.m.clear();
-    g_game.matrices(g_last.at, g_last.layout);
-    g_last.m.resize(g_last.at.size());
-    for (size_t i = 0; i < g_last.at.size(); ++i)
-        if (const float* p = Floats(g_last.at[i])) std::memcpy(g_last.m[i].data(), p, 64);
-    g_last.valid = true;
+/* The matrices the sprites on screen (booster flames, muzzle flashes) hang
+   from: each sprite's +0x1C, 0 for one placed in the world. */
+void SpriteParents(std::vector<u32>& out, u32& layout) {
+    layout = 0;
+    const s32 count = s32(Read32(g_game.sprite_count));
+    for (s32 i = 0; i < count; ++i)
+        if (const u32 parent = Read32(Read32(g_game.sprites + u32(i) * 4u) + 0x1C)) out.push_back(parent);
 }
 
-void PlaceTransforms(float t) {
-    if (!g_before.valid || !g_last.valid || g_before.layout != g_last.layout) return;
-    const bool same = g_before.at == g_last.at;
+void TakeDown(Snapshot& before, Snapshot& last, void (*matrices)(std::vector<u32>& out, u32& layout)) {
+    std::swap(before, last);
+    last.at.clear();
+    last.m.clear();
+    matrices(last.at, last.layout);
+    last.m.resize(last.at.size());
+    for (size_t i = 0; i < last.at.size(); ++i)
+        if (const float* p = Floats(last.at[i])) std::memcpy(last.m[i].data(), p, 64);
+    last.valid = true;
+}
+
+void PlaceTransforms(std::vector<Placed>& placed_list, const Snapshot& before, const Snapshot& last, int offset,
+                     float t) {
+    if (!before.valid || !last.valid || before.layout != last.layout) return;
+    const bool same = before.at == last.at;
     std::unordered_map<u32, size_t> index;
     if (!same)
-        for (size_t i = 0; i < g_before.at.size(); ++i) index.emplace(g_before.at[i], i);
+        for (size_t i = 0; i < before.at.size(); ++i) index.emplace(before.at[i], i);
     Matrix between;
-    for (size_t i = 0; i < g_last.at.size(); ++i) {
+    for (size_t i = 0; i < last.at.size(); ++i) {
         size_t k = i;
         if (!same) {
-            const auto it = index.find(g_last.at[i]);
+            const auto it = index.find(last.at[i]);
             if (it == index.end()) continue;
             k = it->second;
         }
-        const Matrix& a = g_before.m[k];
-        const Matrix& b = g_last.m[i];
+        const Matrix& a = before.m[k];
+        const Matrix& b = last.m[i];
         if (a == b || !Between(a.data(), b.data(), t, g_game.cut, between.data())) continue;
-        Put(u32(s64(g_last.at[i]) + g_game.placed_offset), between.data());
+        Put(placed_list, u32(s64(last.at[i]) + offset), between.data());
     }
 }
 
@@ -127,7 +140,7 @@ void PlaceCamera(float t) {
             const float* a = Floats(slot + kind + (0x40u - half));
             const float* b = Floats(slot + kind + half);
             if (!a || !b) continue;
-            if (Between(a, b, t, INFINITY, between.data())) Put(slot + kind + half, between.data());
+            if (Between(a, b, t, INFINITY, between.data())) Put(g_placed, slot + kind + half, between.data());
         }
     }
 }
@@ -176,16 +189,16 @@ void Configure(const Game& game) {
 void Kick(lifted::Context& c, ps2host::GuestFunction kick) {
     if (g_on && !g_cut && Blending()) {
         PlaceCamera(g_t);
-        PlaceTransforms(g_t);
+        PlaceTransforms(g_placed, g_before, g_last, g_game.placed_offset, g_t);
     }
     kick(c);
-    PutBack();
+    PutBack(g_placed);
     g_t = 1.0f;
     g_views.clear();
 }
 
 void FrameStart(bool eligible) {
-    PutBack();
+    PutBack(g_placed);
     if (!eligible) {
         if (g_on) Leave("not a single-player mission picture");
         return;
@@ -200,10 +213,13 @@ bool Skipping() { return g_on && g_skip; }
 void AfterSteps(u32 steps_so_far) {
     if (!g_on) return;
     if (!ps2host::HighFpsFrameSteps(steps_so_far, 1)) return;
-    if (ps2host::HighFpsActive())
-        TakeDown();
-    else
+    if (ps2host::HighFpsActive()) {
+        TakeDown(g_before, g_last, g_game.matrices);
+        TakeDown(g_parents_before, g_parents_last, SpriteParents);
+    } else {
         g_before.valid = g_last.valid = false;
+        g_parents_before.valid = g_parents_last.valid = false;
+    }
     ps2host::HighFpsStepped();
 }
 
@@ -216,6 +232,7 @@ void Draw(lifted::Context& c, ps2host::GuestFunction draw) {
     g_in_draw = true;
     draw(c);
     g_in_draw = false;
+    PutBack(g_parents_placed);
 }
 
 void SlotCopy(lifted::Context& c, ps2host::GuestFunction copy) {
@@ -230,6 +247,11 @@ void SlotCopy(lifted::Context& c, ps2host::GuestFunction copy) {
         const float* a = Floats(slot + 0xA0u + (0x40u - half));
         const float* b = Floats(slot + 0xA0u + half);
         if (a && b && CameraCut(a, b, g_game.cut)) g_cut = true;
+        // The draw places the sprites itself, from the camera copied here and
+        // their parents: those between the steps too, or a flame shakes
+        // against the machine it burns on.
+        if (g_views.size() == 1 && !g_cut)
+            PlaceTransforms(g_parents_placed, g_parents_before, g_parents_last, 0, g_t);
     }
     if (g_cut || dst >= 0x01F00000u) return;   // (a copy on the stack: not put back)
     const u32 slot = table + view * 0x1A0u, half = Read32(slot) & 0xFF ? 0x40u : 0u;
@@ -237,7 +259,7 @@ void SlotCopy(lifted::Context& c, ps2host::GuestFunction copy) {
     const float* a = Floats(slot + base + (0x40u - half));
     const float* b = Floats(slot + base + half);
     Matrix between;
-    if (a && b && Between(a, b, g_t, INFINITY, between.data())) Put(dst, between.data());
+    if (a && b && Between(a, b, g_t, INFINITY, between.data())) Put(g_placed, dst, between.data());
 }
 
 void StepOnly(lifted::Context& c, ps2host::GuestFunction fn) {
