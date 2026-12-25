@@ -399,6 +399,7 @@ a step ever sees a placed value. The draw's own copies of the camera
 | Mission loop (flip's call site) | `0x00271560` (`0x002720E0`) | `0x001A6A30` (`0x001A6AC4`) |
 | Flip | `0x00261230` | `0x00189848` |
 | `sceGsSyncV` (the blank) | `0x002D8CC8` | `0x0030F960` |
+| ...its two loops polling `INTC_STAT` | `0x002DA730`, `0x002DA7D0` | `0x003113B0`, `0x00311450` |
 | List kick at the frame's start (call site) | `0x00264380` (`0x0026F970`, after the bone copy `0x0025F2F8`) | `0x001A64D8` (`0x001A6B60`, copies pool 2 to pool 3) |
 | Frame start: pad, skipped between steps | `0x0026F980` (`0x00271680`) | `0x001A4610` (`0x001A6B68`) |
 | Step gate | `0x00128FB8` (`0x002718D4`): fp (`$s8`) = 0 | `0x001A6FE0` (`0x001A6B70`): `GS+0x10` = 0 |
@@ -420,12 +421,15 @@ So those parents are placed between the steps for the draw too. With the camera
 placed and the parents left at the last step, the flames shook against the AC
 on every picture between steps, up to 14 lines of 448 in a boost jump.
 
+Those two loops are idle loops (`AddIdleLoop`) in real time alone, so the wait
+for the blank sleeps instead of spinning a core. In virtual time they would
+move the blanks and change the 60 runs.
+
 Known limits: Silent Line's pool 2 is bump-allocated each step, so a step
 that changes its size (a shot, a kill) is shown unblended (the larger
 `frame_motion.py steps` every ~10 steps in its mission are not that: 60 has
 them too, the game's own); effects and
-projectiles placed in the world (no parent) and the lock box step at 60; sceGsSyncV's poll is not an
-idle loop (`AddIdleLoop` moved virtual time's blanks and changed the 60 runs).
+projectiles placed in the world (no parent) and the lock box step at 60.
 The VP half is a projection: its w column has to be blended with the rest
 (kept from the step, AC3's pictures between steps came out zoomed out).
 
