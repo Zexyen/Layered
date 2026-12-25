@@ -123,7 +123,7 @@ void SyncV(lifted::Context& c) { hf::SyncV(c, F_0030F960); }
 }  // namespace
 
 void RegisterAc3SlHighFps() {
-    hf::Configure({kGp - 0x4F98, 0, Matrices, 0x00541120u, kGp - 0x3D34});
+    hf::Configure({kGp - 0x4F98, 0, Matrices, 0x00541120u, kGp - 0x3D34, {0x003113B0u, 0x00311450u}});
     ps2host::Override(0x0030F960u, SyncV, "SL high fps: sceGsSyncV blank");
     ps2host::Override(0x00189848u, Flip, "SL high fps: 60 outside the mission loop");
     ps2host::Override(0x001A64D8u, Kick, "SL high fps: place camera and pool 2 around the list kick");

@@ -38,6 +38,9 @@ struct Game {
     // The sprites the draw places itself (effects): the list's pointers and
     // where its count is. A sprite's +0x1C is the matrix it hangs from.
     u32 sprites, sprite_count;
+    // The heads of sceGsSyncV's two loops that poll INTC_STAT for the blank
+    // (without and with a vsync flag).
+    u32 blank_polls[2];
     // Further than this in a step (the game's units): a cut, not motion.
     float cut = 50.0f;
 };

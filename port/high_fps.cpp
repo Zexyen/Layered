@@ -9,6 +9,7 @@
 
 
 #include "ps2host/high_fps.h"
+#include "ps2host/run.h"
 #include "ps2rt/generated.h"
 
 namespace layered::high_fps {
@@ -287,10 +288,14 @@ void Flip(lifted::Context& c, ps2host::GuestFunction flip, bool mission) {
 }
 
 void SyncV(lifted::Context& c, ps2host::GuestFunction sync) {
-    // shortcut: its INTC_STAT poll is not an idle loop (AddIdleLoop moves
-    // virtual time's blanks: the 60 runs' pictures changed), so real time
-    // spins a core in it as before; add it for real time only if that costs.
+    // Its INTC_STAT polls are waited in asleep, not spun, a core kept busy to
+    // the blank - in real time alone: idle loops move virtual time's blanks
+    // (the 60 runs' pictures changed). Asked here, as a run can turn real
+    // time midway (--real-time-from).
+    if (!ps2host::VirtualClock())
+        for (u32 poll : g_game.blank_polls) ps2host::AddIdleLoop(poll);
     ps2host::HighFpsBlank();
+    ps2host::InterruptWait wait;
     sync(c);
 }
 
