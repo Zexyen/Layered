@@ -44,7 +44,7 @@ xwin) after `scripts/build_layered.py pipeline`; the packages and
 
 ## Status
 
-`v0.3`, part of the [**Nest Program**](https://github.com/Zexyen/NEST)
+`v0.3.1`, part of the [**Nest Program**](https://github.com/Zexyen/NEST)
 alongside [Phobos](https://github.com/Zexyen/Phobos) (*Armored Core 2*) and
 [Deimos](https://github.com/Zexyen/Deimos) (*Armored Core 2: Another Age*).
 

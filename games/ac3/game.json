@@ -1,7 +1,7 @@
 {
   "name": "Armored Core 3 (SLUS-20435)",
   "title": "Armored Core 3",
-  "version": "0.3",
+  "version": "0.3.1",
   "iso": "../../Armored Core 3 (USA).chd",
   "executable": "SLUS_204.35",
   "executable_sha256": "4162d80ce7747b922e83d13e867295274a122b11c791684e512574e8f093914c",
