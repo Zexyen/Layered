@@ -486,16 +486,30 @@ F9 PC SETTINGS panel's CONTROLS tab and `recomplauncher.json`):
   `OnReticleDraw` subtracts the current step's mouse angular delta for the local
   AC so the lock box stays aligned with the displayed camera without judder,
   leaving controller/keyboard turning untouched.
+- Mouse free camera (`mouse_free_camera`, off by default): the mouse moves only the
+  camera, up to 90 degrees ahead of the AC. The lead is added to the AC's yaw and
+  pitch only while the camera update runs. The port holds the game's turn button so
+  the AC enters its own turn states, and `OnAcTurnUpdate` picks the step the turn
+  function takes, to stop on the target. Both games read buttons through an 8-entry
+  delay ring (AC3 `ac + 0xC0`, SL `F_0011EBC8`), so the AC still turns for about 4
+  steps after the button's release. A hit that stops the AC turning (AC3
+  `ac + 0x1BC4`, SL `F_0011C220(ac) + 0x20`) stops the follow too. Lock-on and the
+  lock box use the AC's own angles, so the box trails the view. While a target is
+  locked the camera also leans toward it by half its offset from the AC's aim, the
+  games' own behavior, which can pull a leading view a few degrees until the box
+  leaves the target.
 
 | Role | AC3 (`SLUS_204.35`) | Silent Line (`SLUS_206.44`) |
 | --- | --- | --- |
 | AC input update (live call site) | `0x00167878` (`ra == 0x0026FC60`) | `0x001166E8` (`ra == 0x001A76F8`) |
 | AC pitch update | `0x0016E188` | `0x00118988` |
+| AC turn function (`f12` acceleration, `f13` top speed; every AC state) | `0x001709F8` | `0x0011B598` |
+| Camera update (camera, ...); its AC index at `+0x02` | `0x001968F0` | `0x00122080` |
 | Targeting reticle (lock box) draw / FCS offset | `0x001274B0` (`+0x100`) | `0x002EDB20` (`+0xC0`) |
 | Pause menu / Map screen | `0x002727E8` / `0x0010E3B0` | `0x001AD188` / `0x0019FA78` |
 | AC array (stride) | `0x004F50A0` (`0x2EC0`) | `0x003402C0` (`0x22A0`) |
 | AC Key Assign / cam Y / idle timer | `+0x740` / `+0xCD0` / `+0xD14` | `+0x700` / `+0xC54` / `+0xC5C` |
-| Pitch clamp constants (`+0x10`/`+0x14`) | `0x004F4A40` (`±1.1781`) | `0x003401E0` (`±1.1781`) |
+| Pitch constants (acceleration `+0x04`, top speed `+0x0C`, clamp `+0x10`/`+0x14`) | `0x004F4A40` (`±1.1781`) | `0x003401E0` (`±1.1781`) |
 | Camera array (stride `0x100`) | `0x00427900` | `0x0034B280` |
 | Game state (`loading`/`mode`/`pause`/`local`) | `0x005B5690` (`+0x13`/`+0x1C`/`+0x1F`/`+0x28` s16) | `0x004D1A00` (`+0x12`/`+0x1B`/`+0x20`/`+0x28` s8, replay `+0x1D`) |
 | Pads as last read (stride `0x24`: `+0` status, `+1` mode, `+4` sticks) | `0x005B01A0` | `0x0035AEC0` |

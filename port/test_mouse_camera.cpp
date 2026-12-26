@@ -594,6 +594,178 @@ void TestEndToEndGameConfig(const layered::MouseCameraConfig& cfg) {
     CHECK(s_seen_buttons == 0u);
 }
 
+// The free camera through the live hooks: the camera leads, the AC follows through the game's turn function.
+void TestMouseFreeCamera(const layered::MouseCameraConfig& cfg) {
+    using namespace ps2host::bindings;
+    ResetMockState();
+    std::memset(g_mem->rdram(), 0, ps2host::kRdramSize);
+    layered::ConfigureMouseCamera(cfg);
+    ps2host::SetSetting("mouse_free_camera", "on");
+
+    constexpr float kTop = 0.017f, kAccel = 0.002f, kPitchTop = 0.027f;
+    static layered::MouseCameraConfig s_cfg;
+    static u16 s_buttons, s_acts;               // as the port gave them, and as the AC acts on them
+    static u16 s_delay[3];                      // (the game's input delay)
+    static float s_camera[2], s_reticle_yaw;
+    static bool s_frozen;                       // a hit: the game turns no AC
+    s_cfg = cfg;
+    s_buttons = s_acts = 0;
+    std::memset(s_delay, 0, sizeof s_delay);
+    s_frozen = false;
+
+    const u32 ac = cfg.ac_array_base, cam = cfg.cam_array_base;
+    const u32 yaw_at = ac + cfg.ac_yaw_off, pitch_at = ac + cfg.ac_pitch_off;
+    g_mem->Write(cfg.human_count_addr, 1u, 4);
+    g_mem->Write(ac + cfg.ac_ap_off, 8000u, 4);
+    g_mem->Write(cam + cfg.cam_frames_off, 10u, 4);
+    WriteF32(cfg.pitch_constants_addr + 0x04u, 0.003f);
+    WriteF32(cfg.pitch_constants_addr + 0x0Cu, kPitchTop);
+    WriteF32(cfg.pitch_constants_addr + 0x10u, -1.1781f);
+    WriteF32(cfg.pitch_constants_addr + 0x14u, +1.1781f);
+
+    auto step = [&](float dx, float dy, u16 buttons = 0u) {
+        ++g_frame;
+        g_mouse.dx = dx;
+        g_mouse.dy = dy;
+        lifted::Context c{};
+        c.r[5] = buttons;
+        c.r[31] = cfg.ra_live_input;
+        layered::OnAcInputUpdate(c, [](lifted::Context& cc) {
+            s_buttons = u16(cc.r[5]);
+            s_acts = s_delay[0];
+            s_delay[0] = s_delay[1];
+            s_delay[1] = s_delay[2];
+            s_delay[2] = s_buttons;
+            lifted::Context t{};
+            t.r[4] = s_cfg.ac_array_base;
+            layered::OnAcPitchUpdate(t, [](lifted::Context&) {});
+            const float accel = kAccel, top = kTop;
+            std::memcpy(&t.f[12], &accel, sizeof accel);
+            std::memcpy(&t.f[13], &top, sizeof top);
+            // AC3 F_001709F8 / SL F_0011B598
+            layered::OnAcTurnUpdate(t, [](lifted::Context& tc) {
+                float a = 0.0f, limit = 0.0f;
+                std::memcpy(&a, &tc.f[12], sizeof a);
+                std::memcpy(&limit, &tc.f[13], sizeof limit);
+                const u32 vel_at = s_cfg.ac_array_base + s_cfg.ac_yaw_vel_off;
+                const u32 at = s_cfg.ac_array_base + s_cfg.ac_yaw_off;
+                float v = ReadF32(vel_at);
+                if (s_acts & Bit(kRight)) v += a;
+                else if (s_acts & Bit(kLeft)) v -= a;
+                else v = v > a ? v - a : v < -a ? v + a : 0.0f;
+                v = std::fmin(std::fmax(v, -limit), limit);
+                if (s_frozen) return;
+                WriteF32(vel_at, v);
+                WriteF32(at, ReadF32(at) + v);
+            });
+        });
+        lifted::Context cc{};
+        layered::OnCameraUpdate(cc, [](lifted::Context&) {
+            s_camera[0] = ReadF32(s_cfg.ac_array_base + s_cfg.ac_yaw_off);
+            s_camera[1] = ReadF32(s_cfg.ac_array_base + s_cfg.ac_pitch_off);
+        });
+    };
+    step(0.0f, 0.0f);       // (the capture's warmup)
+    step(0.0f, 0.0f);
+
+    // A flick moves the camera at once; the AC follows within its own limits.
+    step(200.0f, -100.0f);  // 0.5 rad right, 0.25 rad up
+    CHECK_NEAR(s_camera[0], 0.5f, 1e-4f);
+    CHECK_NEAR(s_camera[1], 0.25f, 1e-4f);
+
+    // The lock box is drawn at the AC's own angles, as the game passes them.
+    lifted::Context rc{};
+    rc.r[4] = ac + cfg.ac_fcs_off;
+    const float box_yaw = 1.0f;
+    std::memcpy(&rc.f[13], &box_yaw, sizeof box_yaw);
+    layered::OnReticleDraw(rc, [](lifted::Context& c) { std::memcpy(&s_reticle_yaw, &c.f[13], sizeof s_reticle_yaw); });
+    CHECK(s_reticle_yaw == box_yaw);
+
+    int steps = 0;
+    for (float yaw = ReadF32(yaw_at), pitch = ReadF32(pitch_at); steps < 200 && yaw < 0.4999f; ++steps) {
+        step(0.0f, 0.0f);
+        const float now = ReadF32(yaw_at), now_pitch = ReadF32(pitch_at);
+        CHECK(now >= yaw && now - yaw <= kTop + 1e-5f && now <= 0.5001f);
+        CHECK(now_pitch >= pitch && now_pitch - pitch <= kPitchTop + 1e-5f && now_pitch <= 0.2501f);
+        if (now < 0.45f) CHECK((s_buttons & Bit(kRight)) != 0);
+        CHECK_NEAR(s_camera[0], 0.5f, 1e-4f);
+        CHECK_NEAR(s_camera[1], 0.25f, 1e-4f);
+        yaw = now;
+        pitch = now_pitch;
+    }
+    CHECK(steps >= 29 && steps < 60);  // 0.5 rad at 0.017 rad a step, plus speeding up and braking
+    CHECK_NEAR(ReadF32(pitch_at), 0.25f, 1e-4f);
+    // The game still acts on the released button for a few steps: no overshoot.
+    for (int i = 0; i < 6; ++i) {
+        step(0.0f, 0.0f);
+        CHECK((s_buttons & (Bit(kLeft) | Bit(kRight))) == 0);
+        CHECK_NEAR(ReadF32(yaw_at), 0.5f, 1e-4f);
+    }
+
+    // A hit that stops the AC turning stops the follow, which goes on after it.
+    step(100.0f, 0.0f);
+    s_frozen = true;
+    const float hit_yaw = ReadF32(yaw_at);
+    for (int i = 0; i < 10; ++i) step(0.0f, 0.0f);
+    CHECK(ReadF32(yaw_at) == hit_yaw);
+    CHECK_NEAR(s_camera[0], 0.75f, 1e-4f);
+    s_frozen = false;
+    for (int i = 0; i < 60; ++i) step(0.0f, 0.0f);
+    CHECK_NEAR(ReadF32(yaw_at), 0.75f, 1e-4f);
+
+    // The camera stops 90 degrees ahead, the other way too.
+    const float from = ReadF32(yaw_at);
+    step(-4000.0f, 0.0f);
+    CHECK(ReadF32(yaw_at) - s_camera[0] <= kPi / 2.0f && from - s_camera[0] >= kPi / 2.0f - 1e-4f);
+    step(0.0f, 0.0f);
+    CHECK((s_buttons & Bit(kLeft)) != 0);
+
+    // A held turn button is the game's own turn, and takes the camera with it.
+    for (int i = 0; i < 4; ++i) step(0.0f, 0.0f, Bit(kRight));
+    const float lead = s_camera[0] - ReadF32(yaw_at), before = ReadF32(yaw_at);
+    for (int i = 0; i < 20; ++i) {
+        step(0.0f, 0.0f, Bit(kRight));
+        CHECK(s_buttons == Bit(kRight));
+        CHECK_NEAR(s_camera[0] - ReadF32(yaw_at), lead, 1e-4f);
+    }
+    CHECK(ReadF32(yaw_at) > before + 10.0f * kTop);
+
+    // Centering the camera drops the pitch lead.
+    step(0.0f, -100.0f);
+    CHECK(s_camera[1] > ReadF32(pitch_at) + 0.1f);
+    g_mem->Write(ac + cfg.ac_pitch_lock_off, 27u, 4);
+    step(0.0f, 0.0f);
+    CHECK(s_camera[1] == ReadF32(pitch_at));
+    g_mem->Write(ac + cfg.ac_pitch_lock_off, 0u, 4);
+
+    // Another AC, and a cutscene's camera, are the game's.
+    static u32 s_calls;
+    s_calls = 0;
+    lifted::Context other{};
+    other.r[4] = 1u;
+    g_mem->Write(cam + cfg.cam_stride + cfg.cam_player_off, 1u, 1);
+    WriteF32(ac + cfg.ac_stride + cfg.ac_yaw_off, 0.3f);
+    layered::OnCameraUpdate(other, [](lifted::Context&) {
+        ++s_calls;
+        CHECK(ReadF32(s_cfg.ac_array_base + s_cfg.ac_stride + s_cfg.ac_yaw_off) == 0.3f);
+    });
+    g_mem->Write(cam + cfg.cam_mode_off, 2u, 1);
+    static float s_ac_yaw;
+    s_ac_yaw = ReadF32(yaw_at);
+    lifted::Context cut{};
+    layered::OnCameraUpdate(cut, [](lifted::Context&) {
+        ++s_calls;
+        CHECK(ReadF32(s_cfg.ac_array_base + s_cfg.ac_yaw_off) == s_ac_yaw);
+    });
+    CHECK(s_calls == 2u);
+    g_mem->Write(cam + cfg.cam_mode_off, 0u, 1);
+
+    // Turned off, the camera is back on the AC.
+    ps2host::SetSetting("mouse_free_camera", "off");
+    step(0.0f, 0.0f);
+    CHECK(s_camera[0] == ReadF32(yaw_at));
+}
+
 // The controller layouts, through the same live input hook.
 void TestControllerLayouts(const layered::MouseCameraConfig& cfg) {
     using namespace ps2host::bindings;
@@ -778,11 +950,13 @@ int main() {
     TestMouseButtonsAndWheelPulses();
     TestEndToEndGameConfig(MakeAc3Config());
     TestEndToEndGameConfig(MakeSlConfig());
+    TestMouseFreeCamera(MakeAc3Config());
+    TestMouseFreeCamera(MakeSlConfig());
     TestControllerLayouts(MakeAc3Config());
     TestControllerLayouts(MakeSlConfig());
 
     // Port options registered once.
-    CHECK(g_port_options.size() == 3u);
+    CHECK(g_port_options.size() == 4u);
 
     if (g_failures != 0) {
         std::fprintf(stderr, "%d mouse camera test(s) FAILED\n", g_failures);

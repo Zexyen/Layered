@@ -9,6 +9,8 @@ void F_0010E3B0(lifted::Context& c);
 void F_001274B0(lifted::Context& c);
 void F_00167878(lifted::Context& c);
 void F_0016E188(lifted::Context& c);
+void F_001709F8(lifted::Context& c);
+void F_001968F0(lifted::Context& c);
 void F_002727E8(lifted::Context& c);
 }  // namespace layered_ac3
 
@@ -21,6 +23,8 @@ constexpr u32 kGp = 0x005F59F0u;
 
 void AcInputUpdate(lifted::Context& c) { OnAcInputUpdate(c, F_00167878); }
 void AcPitchUpdate(lifted::Context& c) { OnAcPitchUpdate(c, F_0016E188); }
+void AcTurnUpdate(lifted::Context& c) { OnAcTurnUpdate(c, F_001709F8); }
+void CameraUpdate(lifted::Context& c) { OnCameraUpdate(c, F_001968F0); }
 void ReticleDraw(lifted::Context& c) { OnReticleDraw(c, F_001274B0); }
 void PauseMenu(lifted::Context& c) { OnPauseMenu(c, F_002727E8); }
 void MapScreen(lifted::Context& c) { OnMapScreen(c, F_0010E3B0); }
@@ -52,6 +56,8 @@ void RegisterAc3Mouse() {
     ConfigureMouseCamera(cfg);
     ps2host::Override(0x00167878u, AcInputUpdate, "AC3 native mouse capture & weapon bindings, controller layouts");
     ps2host::Override(0x0016E188u, AcPitchUpdate, "AC3 native raw mouse camera yaw/pitch control");
+    ps2host::Override(0x001709F8u, AcTurnUpdate, "AC3 mouse free camera: the AC follows it");
+    ps2host::Override(0x001968F0u, CameraUpdate, "AC3 mouse free camera");
     ps2host::Override(0x001274B0u, ReticleDraw, "AC3 native mouse camera: align targeting reticle with displayed frame");
     ps2host::Override(0x002727E8u, PauseMenu, "AC3 pause menu: release mouse capture");
     ps2host::Override(0x0010E3B0u, MapScreen, "AC3 map overlay: release mouse capture");

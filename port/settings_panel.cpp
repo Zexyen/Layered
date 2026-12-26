@@ -75,7 +75,7 @@ bool RowVisible(const CatalogRow& r) {
     if (k == "hd_textures" || k == "hd_texture_scale") return ps2host::texture_pack::UpscaleAvailable();
     if (k == "texture_pack") return ps2host::texture_pack::Count() > 0;
     if (k == "hdr_peak_nits" || k == "hdr_paper_white") return ps2host::WindowHdr();
-    if (k == "mouse_sensitivity" || k == "invert_mouse_y") return layered::MouseLookEnabled();
+    if (k == "mouse_free_camera" || k == "mouse_sensitivity" || k == "invert_mouse_y") return layered::MouseLookEnabled();
     if (k == "invert_look_y") return layered::ActiveControllerLayout() != layered::ControllerLayout::kClassic;
     if (r.kind == SettingKind::kKey) return ps2host::KeyboardPresent();
     return !(r.screen && r.screen[0]);

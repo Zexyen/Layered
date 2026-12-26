@@ -650,6 +650,33 @@
       }
     },
     {
+      "id": "mouse_free_camera",
+      "label": "Mouse Free Camera",
+      "group": "Controls",
+      "help": "The mouse moves only the camera. The AC and its lock-on box catch up at the AC's own turn speed.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mouse_free_camera": "off"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mouse_free_camera": "on"
+          }
+        }
+      ],
+      "defaults": {
+        "mouse_free_camera": "off",
+        "mouse_look": "on"
+      },
+      "when": {
+        "mouse_look": "on"
+      }
+    },
+    {
       "id": "invert_mouse_y",
       "label": "Invert Mouse Y",
       "group": "Controls",
