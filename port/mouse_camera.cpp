@@ -31,6 +31,11 @@ constexpr float kBaseMouseRadPerPx = 0.0025f;
 constexpr float kDefaultPitchMin = -1.1781f;  // -3*pi/8 (-67.5 deg)
 constexpr float kDefaultPitchMax = +1.1781f;  // +3*pi/8 (+67.5 deg)
 
+// How far the free camera may turn ahead of the AC, and the lead that is worth
+// a turn step (~0.1 deg).
+constexpr float kFreeCameraMaxLead = kPi / 2.0f;
+constexpr float kFreeCameraTurnLead = 0.002f;
+
 constexpr int kMouseSensMin = 10;
 constexpr int kMouseSensMax = 200;
 constexpr int kMouseSensStep = 10;
@@ -64,6 +69,21 @@ u32 g_live_local_ac_base = 0;
 u32 g_live_local_cam_base = 0;
 float g_frame_mouse_dx = 0.0f;
 float g_frame_mouse_dy = 0.0f;
+
+// Free camera (the local human AC): how far the camera leads the AC. `active`
+// only holds inside OnAcInputUpdate; a held turn or look button moves AC and
+// camera together.
+struct FreeCamera {
+    u32 ac_base = 0;
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+    float pitch_vel = 0.0f;
+    bool active = false;
+    bool turn_held = false;
+    bool look_held = false;
+    bool following = false;  // the last turn was the port's, not the player's
+};
+FreeCamera g_free_camera;
 
 // Mouse angular delta applied on the most recent live step for the local AC.
 // Both AC3 (F_001274B0) and Silent Line (F_002EDB20) project the targeting
@@ -226,6 +246,17 @@ MouseCameraDelta ApplyMouseLookDelta(float yaw, float pitch, float pitch_min, fl
     return out;
 }
 
+float FollowStep(float lead, float& vel, float accel, float top) {
+    // The fastest speed that can still brake to a stop on the target.
+    const float want = std::copysign(std::min(top, std::sqrt(2.0f * accel * std::fabs(lead))), lead);
+    vel += std::clamp(want - vel, -accel, accel);
+    if (vel * lead > 0.0f && std::fabs(vel) >= std::fabs(lead)) {
+        vel = 0.0f;
+        return lead;
+    }
+    return vel;
+}
+
 void RotateCameraOrbitPoint(float point[3], const float pivot[3], float dyaw, float dpitch) {
     float vx = point[0] - pivot[0];
     float vy = point[1] - pivot[1];
@@ -293,6 +324,7 @@ u16 MapMouseButtons(u32 effective_buttons, float wheel, MouseWheelState& wheel_s
 }
 
 bool MouseLookEnabled() { return ps2host::SettingOn("mouse_look", true); }
+bool MouseFreeCameraEnabled() { return ps2host::SettingOn("mouse_free_camera", false); }
 bool InvertMouseYEnabled() { return ps2host::SettingOn("invert_mouse_y", false); }
 
 int MouseSensitivityPercent() {
@@ -330,6 +362,7 @@ void ConfigureMouseCamera(const MouseCameraConfig& config) {
     g_live_local_active = false;
     g_frame_mouse_dx = 0.0f;
     g_frame_mouse_dy = 0.0f;
+    g_free_camera = FreeCamera{};
     ClearStepMouseDelta();
 
     if (!g_options_registered) {
@@ -347,6 +380,15 @@ void ConfigureMouseCamera(const MouseCameraConfig& config) {
             ps2host::SetSettingOn("mouse_look", i == 1);
             if (i == 0) SyncMouseCapture(false);
         };
+
+        ps2host::PortOption mouse_free_camera;
+        mouse_free_camera.page = "CONTROLS";
+        mouse_free_camera.name = "MOUSE FREE CAMERA";
+        mouse_free_camera.help =
+            "Mouse moves only the camera; the AC and its lock-on box catch up at the AC's own turn speed.";
+        mouse_free_camera.values = {"OFF", "ON"};
+        mouse_free_camera.now = [] { return MouseFreeCameraEnabled() ? 1 : 0; };
+        mouse_free_camera.set = [](int i) { ps2host::SetSettingOn("mouse_free_camera", i == 1); };
 
         ps2host::PortOption mouse_sens;
         mouse_sens.page = "CONTROLS";
@@ -369,7 +411,7 @@ void ConfigureMouseCamera(const MouseCameraConfig& config) {
         invert_mouse_y.now = [] { return InvertMouseYEnabled() ? 1 : 0; };
         invert_mouse_y.set = [](int i) { ps2host::SetSettingOn("invert_mouse_y", i == 1); };
 
-        ps2host::AddPortOptions({mouse_look, mouse_sens, invert_mouse_y});
+        ps2host::AddPortOptions({mouse_look, mouse_free_camera, mouse_sens, invert_mouse_y});
     }
 }
 
@@ -458,11 +500,15 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
         SyncMouseCapture(false);
     }
 
+    const bool free_camera = controllable && MouseLookEnabled() && MouseFreeCameraEnabled();
+    if (!free_camera || mem.Read(cam_base + g_cfg.cam_frames_off, 4) == 0u) g_free_camera = FreeCamera{};
+
     if (!controllable || !MouseLookEnabled() || ps2host::PcMenuOpen() || ps2host::hud::EditorOn()) {
         orig(c);
         return;
     }
 
+    const ActionMasks masks = ReadActionMasks(mem, ac_base);
     u16 buttons = u16(c.r[5]);
     bool live_active = false;
     g_frame_mouse_dx = 0.0f;
@@ -493,7 +539,6 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
                     std::fabs(g_frame_mouse_dy) > 1.0f) {
                     NotifyKeyboardMouseActivity();
                 }
-                const ActionMasks masks = ReadActionMasks(mem, ac_base);
                 const u16 mouse_btns = MapMouseButtons(effective_buttons, mouse.wheel, g_wheel_state, masks);
                 buttons |= mouse_btns;
                 if (MouseLogEnabled() && (mouse_btns != 0u || g_frame_mouse_dx != 0.0f || g_frame_mouse_dy != 0.0f)) {
@@ -506,12 +551,27 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
         }
     }
 
+    if (free_camera) {
+        FreeCamera& cam = g_free_camera;
+        cam.ac_base = ac_base;
+        cam.active = true;
+        cam.turn_held = (buttons & (masks.turn_left | masks.turn_right)) != 0;
+        cam.look_held = (buttons & (masks.look_up | masks.look_down)) != 0;
+        if (cam.turn_held) {
+            cam.following = false;
+        } else if (std::fabs(cam.yaw) > kFreeCameraTurnLead) {
+            // The game only turns (and plays the turn animation) for a held turn button.
+            buttons |= cam.yaw > 0.0f ? masks.turn_right : masks.turn_left;
+        }
+    }
+
     c.r[5] = u64(buttons);
-    g_live_local_active = live_active;
+    g_live_local_active = live_active || free_camera;
     g_live_local_ac_base = ac_base;
     g_live_local_cam_base = cam_base;
     orig(c);
     g_live_local_active = false;
+    g_free_camera.active = false;
     g_frame_mouse_dx = 0.0f;
     g_frame_mouse_dy = 0.0f;
 }
@@ -521,7 +581,8 @@ void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
     orig(c);
 
     if (!g_configured || !g_live_local_active || ac_base != g_live_local_ac_base) return;
-    if (g_frame_mouse_dx == 0.0f && g_frame_mouse_dy == 0.0f) return;
+    FreeCamera& cam = g_free_camera;
+    if (!cam.active && g_frame_mouse_dx == 0.0f && g_frame_mouse_dy == 0.0f) return;
 
     ps2host::Memory& mem = ps2host::GuestMemory();
     float pitch_min = ReadF32(mem, g_cfg.pitch_constants_addr + 0x10u);
@@ -531,25 +592,48 @@ void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
         pitch_max = kDefaultPitchMax;
     }
 
-    const float old_yaw = ReadF32(mem, ac_base + g_cfg.ac_yaw_off);
-    const float old_pitch = ReadF32(mem, ac_base + g_cfg.ac_pitch_off);
+    const float ac_pitch = ReadF32(mem, ac_base + g_cfg.ac_pitch_off);
+    // Centering the camera (the game holds this timer meanwhile) drops the pitch lead.
+    if (cam.active && g_frame_mouse_dy == 0.0f && s32(mem.Read(ac_base + g_cfg.ac_pitch_lock_off, 4)) > 0) {
+        cam.pitch = 0.0f;
+        cam.pitch_vel = 0.0f;
+    }
+    const float old_yaw = ReadF32(mem, ac_base + g_cfg.ac_yaw_off) + cam.yaw;
+    const float old_pitch = ac_pitch + cam.pitch;
     const float rad_per_px = MouseRadiansPerPixel(MouseSensitivityPercent());
-    const MouseCameraDelta delta = ApplyMouseLookDelta(old_yaw, old_pitch, pitch_min, pitch_max, g_frame_mouse_dx,
-                                                       g_frame_mouse_dy, rad_per_px, InvertMouseYEnabled());
+    MouseCameraDelta delta = ApplyMouseLookDelta(old_yaw, old_pitch, pitch_min, pitch_max, g_frame_mouse_dx,
+                                                 g_frame_mouse_dy, rad_per_px, InvertMouseYEnabled());
 
-    if (delta.dyaw != 0.0f) {
+    if (cam.active) {
+        const float lead = std::clamp(cam.yaw + delta.dyaw, -kFreeCameraMaxLead, kFreeCameraMaxLead);
+        delta.dyaw = lead - cam.yaw;
+        cam.yaw = lead;
+        cam.pitch = delta.pitch - ac_pitch;
+        if (delta.dpitch != 0.0f) mem.Write(ac_base + g_cfg.ac_pitch_lock_off, 0u, 4);
+        if (cam.look_held) {
+            cam.pitch_vel = 0.0f;
+        } else if (cam.pitch != 0.0f) {
+            const float step = FollowStep(cam.pitch, cam.pitch_vel, ReadF32(mem, g_cfg.pitch_constants_addr + 0x04u),
+                                          ReadF32(mem, g_cfg.pitch_constants_addr + 0x0Cu));
+            WriteF32(mem, ac_base + g_cfg.ac_pitch_off, std::clamp(ac_pitch + step, pitch_min, pitch_max));
+            WriteF32(mem, ac_base + g_cfg.ac_pitch_vel_off, 0.0f);
+            cam.pitch -= step;
+        }
+    } else if (delta.dyaw != 0.0f) {
         WriteF32(mem, ac_base + g_cfg.ac_yaw_off, delta.yaw);
         WriteF32(mem, ac_base + g_cfg.ac_yaw_vel_off, 0.0f);
     }
-    if (delta.dpitch != 0.0f) {
+    if (!cam.active && delta.dpitch != 0.0f) {
         WriteF32(mem, ac_base + g_cfg.ac_pitch_off, delta.pitch);
         WriteF32(mem, ac_base + g_cfg.ac_pitch_vel_off, 0.0f);
         mem.Write(ac_base + g_cfg.ac_pitch_lock_off, 0u, 4);
     }
     if (delta.dyaw != 0.0f || delta.dpitch != 0.0f) {
-        g_step_mouse_ac_base = ac_base;
-        g_step_mouse_dyaw = delta.dyaw;
-        g_step_mouse_dpitch = delta.dpitch;
+        if (!cam.active) {      // (the free camera leaves the AC's own aim, and its lock box, alone)
+            g_step_mouse_ac_base = ac_base;
+            g_step_mouse_dyaw = delta.dyaw;
+            g_step_mouse_dpitch = delta.dpitch;
+        }
 
         const u16 ac_state = u16(mem.Read(ac_base + g_cfg.ac_state_off, 2));
         if (g_cfg.ac_idle_timer_off != 0u && ShouldResetIdleTimer(ac_state)) {
@@ -596,6 +680,65 @@ void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
             WriteF32(mem, cam_base + g_cfg.cam_prev_target_off + 0x8u, prev_target[2]);
         }
     }
+}
+
+void OnAcTurnUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
+    FreeCamera& cam = g_free_camera;
+    const u32 ac_base = u32(c.r[4]);
+    // Also once caught up: the game still acts on the port's turn button for a few steps.
+    if (!cam.active || cam.turn_held || (cam.yaw == 0.0f && !cam.following) || ac_base != cam.ac_base) {
+        orig(c);
+        return;
+    }
+    cam.following = true;
+
+    ps2host::Memory& mem = ps2host::GuestMemory();
+    float accel = 0.0f, top = 0.0f;
+    std::memcpy(&accel, &c.f[12], sizeof accel);
+    std::memcpy(&top, &c.f[13], sizeof top);
+    const u64 turning = cam.yaw == 0.0f ? 0u : cam.yaw > 0.0f ? 1u : ~u64(0);  // what the game returns for a held button
+    const float yaw = ReadF32(mem, ac_base + g_cfg.ac_yaw_off);
+    const float old_vel = ReadF32(mem, ac_base + g_cfg.ac_yaw_vel_off);
+    float vel = old_vel;
+    const float step = FollowStep(cam.yaw, vel, accel, top);
+
+    // The game's own function takes the step (as a speed with no acceleration), so what stops an AC from
+    // turning, such as a hit, stops this too.
+    const float limit = std::fabs(step);
+    WriteF32(mem, ac_base + g_cfg.ac_yaw_vel_off, step);
+    c.f[12] = 0u;
+    std::memcpy(&c.f[13], &limit, sizeof limit);
+    orig(c);
+    if (step != 0.0f && ReadF32(mem, ac_base + g_cfg.ac_yaw_off) == yaw) {
+        WriteF32(mem, ac_base + g_cfg.ac_yaw_vel_off, old_vel);
+        return;
+    }
+    WriteF32(mem, ac_base + g_cfg.ac_yaw_vel_off, vel);
+    cam.yaw -= step;
+    c.r[2] = turning;
+}
+
+/* The camera reads its angles from the AC struct, so the free camera's lead is only there while it does. */
+void OnCameraUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
+    const FreeCamera& cam = g_free_camera;
+    if (cam.yaw == 0.0f && cam.pitch == 0.0f) {
+        orig(c);
+        return;
+    }
+    ps2host::Memory& mem = ps2host::GuestMemory();
+    const u32 cam_base = g_cfg.cam_array_base + u32(c.r[4]) * g_cfg.cam_stride;
+    const u32 ac_base = g_cfg.ac_array_base + u32(mem.Read(cam_base + g_cfg.cam_player_off, 1)) * g_cfg.ac_stride;
+    if (ac_base != cam.ac_base || mem.Read(cam_base + g_cfg.cam_mode_off, 1) > 1u) {
+        orig(c);
+        return;
+    }
+    const float yaw = ReadF32(mem, ac_base + g_cfg.ac_yaw_off);
+    const float pitch = ReadF32(mem, ac_base + g_cfg.ac_pitch_off);
+    WriteF32(mem, ac_base + g_cfg.ac_yaw_off, WrapAnglePi(yaw + cam.yaw));
+    WriteF32(mem, ac_base + g_cfg.ac_pitch_off, pitch + cam.pitch);
+    orig(c);
+    WriteF32(mem, ac_base + g_cfg.ac_yaw_off, yaw);
+    WriteF32(mem, ac_base + g_cfg.ac_pitch_off, pitch);
 }
 
 void OnReticleDraw(lifted::Context& c, void (*orig)(lifted::Context&)) {

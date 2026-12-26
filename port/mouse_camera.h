@@ -15,6 +15,11 @@
  * ac->pitch right after AcPitchUpdate, and mode-0 camera prev_eye / prev_target
  * are rotated around the AC camera pivot so translational smoothing and wall
  * raycast stay intact with zero angular lag.
+ *
+ * With "mouse free camera" on, the mouse only moves the camera: how far it leads
+ * the AC is kept here and added to the angles the camera update reads. The AC
+ * follows through the game's own turn states, at the acceleration and top speed
+ * they give its turn function, and in pitch at the speeds of its digital look.
  */
 
 #ifndef LAYERED_MOUSE_CAMERA_H
@@ -49,13 +54,14 @@ struct MouseCameraConfig {
     u32 ac_cam_y_off = 0;
     u32 ac_idle_timer_off = 0;
 
-    // Pitch clamp constants (+0x10 = min, +0x14 = max, in radians).
+    // Pitch constants (+0x04 = acceleration, +0x0C = top speed, +0x10 = min, +0x14 = max, in radians).
     u32 pitch_constants_addr = 0;
 
     // Camera array & offsets (stride 0x100).
     u32 cam_array_base = 0;
     u32 cam_stride = 0x100u;
     u32 cam_mode_off = 0x00u;
+    u32 cam_player_off = 0x02u;
     u32 cam_frames_off = 0x08u;
     u32 cam_prev_eye_off = 0x10u;
     u32 cam_prev_target_off = 0x30u;
@@ -105,6 +111,10 @@ float MouseRadiansPerPixel(int sensitivity_percent);
 MouseCameraDelta ApplyMouseLookDelta(float yaw, float pitch, float pitch_min, float pitch_max, float dx, float dy,
                                      float rad_per_px, bool invert_y);
 
+/* One step of an AC turning by `lead` radians from speed `vel` (updated), within
+   its acceleration and top speed, without overshooting. */
+float FollowStep(float lead, float& vel, float accel, float top);
+
 /* Rotates a 3D point around `pivot` by horizontal `dyaw` and elevation
    `dpitch` (in world coordinates where Y points down). Pass `+dpitch` for
    prev_eye (offset along -dir, where +Y is down) and `-dpitch` for prev_target
@@ -122,6 +132,7 @@ u16 MapMouseButtons(u32 effective_buttons, float wheel, MouseWheelState& wheel_s
 
 /* Live PC settings accessors (pc_settings.ini). */
 bool MouseLookEnabled();
+bool MouseFreeCameraEnabled();
 int MouseSensitivityPercent();
 bool InvertMouseYEnabled();
 
@@ -139,6 +150,9 @@ void ConfigureMouseCamera(const MouseCameraConfig& config);
 /* Guest hook entry points invoked by the per-game overrides. */
 void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
+/* The turn function, f(ac, f12 = acceleration, f13 = top speed), and the camera update, f(camera, ...). */
+void OnAcTurnUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
+void OnCameraUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnReticleDraw(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnPauseMenu(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnMapScreen(lifted::Context& c, void (*orig)(lifted::Context&));

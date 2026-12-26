@@ -162,6 +162,7 @@ class Validation(unittest.TestCase):
         self.bad("audio_mode", "surround_51")              # (the host's output is stereo only)
         ok(self.catalog, "mouse_look", "on")
         ok(self.catalog, "mouse_look", "off")
+        ok(self.catalog, "mouse_free_camera", "on")
         ok(self.catalog, "mouse_sensitivity", "100")
         ok(self.catalog, "mouse_sensitivity", "200")
         ok(self.catalog, "invert_mouse_y", "on")
@@ -189,6 +190,7 @@ class Validation(unittest.TestCase):
         self.assertIn("controller_layout", rows)
         self.assertIn("invert_look_y", rows)
         self.assertIn("mouse_look", rows)
+        self.assertEqual(rows["mouse_free_camera"]["default"], "off")
         self.assertIn("mouse_sensitivity", rows)
         self.assertIn("invert_mouse_y", rows)
         # The purge keys (port/purge.cpp): unbound by default, a purge being for good in a mission.
