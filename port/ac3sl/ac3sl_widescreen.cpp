@@ -12,6 +12,7 @@ void F_002E8B68(lifted::Context& c);
 void F_002F9BC8(lifted::Context& c);
 void F_002EEEF0(lifted::Context& c);
 void F_002F7EE0(lifted::Context& c);
+void F_002F83F8(lifted::Context& c);
 void F_002F1DF8(lifted::Context& c);
 void F_001A79C0(lifted::Context& c);
 void F_002ED170(lifted::Context& c);
@@ -50,9 +51,12 @@ void ProjectPoint(lifted::Context& c) {
 }
 
 // The HUD's corners: the radar and weapon lists right, the layout list's
-// gauges (AP, energy, boost, radar frame) by the third they lie in.
+// gauges (AP, energy, boost, radar frame) by the third they lie in. In split
+// screen player 1's radar and weapon list end at the middle and stay there.
 constexpr std::pair<const char*, Anchor> kHudAnchors[] = {
-    {"hud.2E8B68.2EEEF0.", Anchor::kRight},  {"hud.2E8B68.2F7EE0.", Anchor::kRight},
+    {"hud.2E8B68.2EEEF0.TR", Anchor::kRight}, {"hud.2E8B68.2EEEF0.MR", Anchor::kRight},
+    {"hud.2E8B68.2EEEF0.BR", Anchor::kRight}, {"hud.2E8B68.2F7EE0.", Anchor::kRight},
+    {"hud.2E8B68.2F83F8.TR", Anchor::kRight}, {"hud.2E8B68.2F83F8.MR", Anchor::kRight},
     {"hud.2E8B68.2F9BC8.TL", Anchor::kLeft}, {"hud.2E8B68.2F9BC8.ML", Anchor::kLeft},
     {"hud.2E8B68.2F9BC8.BL", Anchor::kLeft}, {"hud.2E8B68.2F9BC8.TR", Anchor::kRight},
     {"hud.2E8B68.2F9BC8.MR", Anchor::kRight}, {"hud.2E8B68.2F9BC8.BR", Anchor::kRight},
@@ -72,6 +76,7 @@ void RegisterAc3SlWidescreen() {
     ps2host::Override(0x002F9BC8u, ScopedOverride<0x002F9BC8u, F_002F9BC8, Draw::kHud>, "Silent Line widescreen: HUD layout list");
     ps2host::Override(0x002EEEF0u, ScopedOverride<0x002EEEF0u, F_002EEEF0, Draw::kHud>, "Silent Line widescreen: HUD radar");
     ps2host::Override(0x002F7EE0u, ScopedOverride<0x002F7EE0u, F_002F7EE0, Draw::kHud>, "Silent Line widescreen: HUD weapons");
+    ps2host::Override(0x002F83F8u, ScopedOverride<0x002F83F8u, F_002F83F8, Draw::kHud>, "Silent Line widescreen: split-screen HUD weapons");
     ps2host::Override(0x002F1DF8u, ScopedOverride<0x002F1DF8u, F_002F1DF8, Draw::kHud>, "Silent Line widescreen: MESSAGE box");
     ps2host::Override(0x001A79C0u, ScopedOverride<0x001A79C0u, F_001A79C0, Draw::kMarker>, "Silent Line widescreen: 3D markers");
     ps2host::Override(0x002ED170u, ScopedOverride<0x002ED170u, F_002ED170, Draw::kMarker>, "Silent Line widescreen: lock markers");
