@@ -345,7 +345,7 @@
       "Modern"
      ],
      "default": "classic",
-     "help": "Classic: the original buttons, as Key Assign has them. Classic + Analog adds twin sticks: left moves, right turns and looks. Modern is AC6-style: R2 fire, L2 left arm/blade, R1 change weapon, L1 extension, Cross/Circle boost, L3 Over Boost, R3 center camera, L1 + D-pad purges (Right weapon, Left left arm, Down extension)."
+     "help": "Classic: the original buttons, as Key Assign has them. Classic + Analog adds twin sticks: left moves, right turns and looks, as fast as you push them. Modern is AC6-style: R2 fire, L2 left arm/blade, R1 change weapon, L1 extension, Cross/Circle boost, L3 Over Boost, R3 center camera, L1 + D-pad purges (Right weapon, Left left arm, Down extension)."
     },
     {
      "key": "invert_look_y",

@@ -199,6 +199,7 @@ layered::MouseCameraConfig MakeAc3Config() {
     cfg.gs_replay_off = 0u;
     cfg.human_count_addr = 0x005F1804u;
     cfg.pad_base = 0x005B01A0u;
+    cfg.ra_ac_move = {0x00165530u, 0x00165F70u, 0x00170BCCu};
     return cfg;
 }
 
@@ -223,6 +224,7 @@ layered::MouseCameraConfig MakeSlConfig() {
     cfg.gs_replay_off = 0x1Du;
     cfg.human_count_addr = 0x0059D284u;
     cfg.pad_base = 0x0035AEC0u;
+    cfg.ra_ac_move = {0x00100830u, 0x001012A8u, 0x0011B820u};
     return cfg;
 }
 
@@ -940,6 +942,138 @@ void TestControllerLayouts(const layered::MouseCameraConfig& cfg) {
     CHECK(game_step(up) == up);
 }
 
+// The sticks' travel: the top turn, look and movement speeds the game's functions are given.
+void TestAnalogSticks(const layered::MouseCameraConfig& cfg) {
+    using namespace ps2host::bindings;
+    CHECK(layered::StickLookScale(0x80) == 0.0f && layered::StickLookScale(0x80 + 0x1C) == 0.0f);
+    CHECK(layered::StickLookScale(0x80 + 0x1D) > 0.0f && layered::StickLookScale(0x80 + 0x1D) < 0.02f);
+    CHECK_NEAR(layered::StickLookScale(0x80 - 0x4A), 0.5f, 1e-5f);
+    CHECK(layered::StickLookScale(0x00) == 1.0f && layered::StickLookScale(0xFF) == 1.0f);
+    CHECK(layered::StickMovement(0x80 - 0x13, 0x80 + 0x13).scale == 0.0f);  // (the left deadzone is round)
+
+    ResetMockState();
+    std::memset(g_mem->rdram(), 0, ps2host::kRdramSize);
+    layered::ConfigureMouseCamera(cfg);
+    ps2host::SetSetting("mouse_look", "off");
+    g_mem->Write(cfg.human_count_addr, 2u, 4);
+    constexpr float kLookTop = 0.027f;
+    const u32 look_top = cfg.pitch_constants_addr + 0x0Cu;
+    WriteF32(look_top, kLookTop);
+    for (u32 player = 0; player < 2u; ++player) {
+        g_mem->Write(cfg.ac_array_base + player * cfg.ac_stride + cfg.ac_ap_off, 8000u, 4);
+    }
+
+    constexpr u32 kAccel = 0x01000100u;
+    static layered::MouseCameraConfig s_cfg;
+    static u32 s_ac, s_move_ra;
+    static u16 s_seen;
+    static float s_turn, s_look, s_move[3];     // (x, z, top speed)
+    s_cfg = cfg;
+    // The game's step: the look, turn and movement functions, the AC (at yaw 0) moving forward.
+    auto step = [&](u32 player, u16 buttons, const std::array<u8, 4>& sticks, u32 ra = 0, u32 turning = 2u) {
+        ++g_frame;
+        ps2host::HostPadState s;
+        s.buttons = buttons;
+        s.port = u8(player);
+        layered::LayoutControllerFilter(&s);
+        const u32 pad = cfg.pad_base + player * 0x24u;
+        g_mem->Write(pad + 1u, 0x79u, 1);
+        for (u32 i = 0; i < 4u; ++i) g_mem->Write(pad + 4u + i, sticks[i], 1);
+        s_ac = cfg.ac_array_base + (turning < 2u ? turning : player) * cfg.ac_stride;
+        s_move_ra = ra ? ra : cfg.ra_ac_move[2];
+        lifted::Context c{};
+        c.r[4] = player;
+        c.r[5] = buttons;
+        c.r[16] = 0x01000000u;
+        c.r[31] = cfg.ra_live_input;
+        layered::OnAcInputUpdate(c, [](lifted::Context& cc) {
+            s_seen = u16(cc.r[5]);
+            lifted::Context t{};
+            t.r[4] = s_ac;
+            layered::OnAcPitchUpdate(t, [](lifted::Context&) {
+                s_look = ReadF32(s_cfg.pitch_constants_addr + 0x0Cu);
+            });
+            const float top = 1.0f;
+            std::memcpy(&t.f[12], &top, sizeof top);
+            std::memcpy(&t.f[13], &top, sizeof top);
+            layered::OnAcTurnUpdate(t, [](lifted::Context& tc) { std::memcpy(&s_turn, &tc.f[13], sizeof s_turn); });
+            t.r[5] = kAccel;
+            t.r[31] = s_move_ra;
+            WriteF32(kAccel, 0.0f);
+            WriteF32(kAccel + 8u, -2.0f);
+            layered::OnAcMoveUpdate(t, [](lifted::Context& tc) {
+                s_move[0] = ReadF32(kAccel);
+                s_move[1] = ReadF32(kAccel + 8u);
+                std::memcpy(&s_move[2], &tc.f[12], sizeof(float));
+            });
+        });
+        CHECK(ReadF32(look_top) == kLookTop);   // (all ACs share it)
+    };
+    auto moved = [&](float x, float z, float top) {
+        CHECK_NEAR(s_move[0], x, 1e-5f);
+        CHECK_NEAR(s_move[1], z, 1e-5f);
+        CHECK_NEAR(s_move[2], top, 1e-5f);
+    };
+    auto looked = [&](float turn, float look) {
+        CHECK_NEAR(s_turn, turn, 1e-5f);
+        CHECK_NEAR(s_look, look * kLookTop, 1e-6f);
+    };
+    const std::array<u8, 4> centred{0x80, 0x80, 0x80, 0x80}, half{0x80 + 0x4A, 0x80 - 0x4A, 0x80, 0x80 - 0x4A},
+        full{0xFF, 0x00, 0x80, 0x00}, angled{0x80, 0x80, 0x80 + 30, 0x80 - 120};
+    const u16 up = Bit(kUp), right = Bit(kRight), l2 = Bit(kL2), r1 = Bit(kR1), down = Bit(kDown);
+
+    for (u32 player = 0; player < 2u; ++player) {
+        const u32 ac = cfg.ac_array_base + player * cfg.ac_stride;
+        g_mem->Write(ac + cfg.ac_state_off, 3u, 2);
+        for (const char* layout : {"classic_analog", "modern"}) {
+            ps2host::SetSetting("controller_layout", layout);
+            step(player, 0, half);
+            CHECK(s_seen == u16(up | right | l2));
+            looked(0.5f, 0.5f);
+            moved(0.0f, -2.0f, 0.5f);
+            // Let go: held, as the game still acts on the buttons for a few steps.
+            step(player, 0, centred);
+            CHECK(s_seen == 0u);
+            looked(0.5f, 0.5f);
+            moved(0.0f, -2.0f, 0.5f);
+            step(player, 0, full);
+            looked(1.0f, 1.0f);
+            moved(0.0f, -2.0f, 1.0f);
+            // 14 degrees right (-x) of forward: the forward button, the stick's own angle.
+            const float r = std::sqrt(30.0f * 30.0f + 120.0f * 120.0f);
+            step(player, 0, angled);
+            CHECK(s_seen == up);
+            moved(-2.0f * 30.0f / r, -2.0f * 120.0f / r, 1.0f);
+            // The game is not moving that way yet.
+            step(player, 0, {0x80, 0x80, 0x80 + 90, 0x80 + 90});
+            CHECK(s_seen == u16(down | r1));
+            moved(0.0f, -2.0f, 1.0f);
+            // Something else pushes the AC, or it is in a state that moves its own way.
+            step(player, 0, half, 0x00123456u);
+            moved(0.0f, -2.0f, 1.0f);
+            g_mem->Write(ac + cfg.ac_state_off, 11u, 2);
+            step(player, 0, half);
+            moved(0.0f, -2.0f, 1.0f);
+            g_mem->Write(ac + cfg.ac_state_off, 3u, 2);
+            // Another AC.
+            step(player, 0, half, 0, 1u - player);
+            looked(1.0f, 1.0f);
+            moved(0.0f, -2.0f, 1.0f);
+        }
+        // Held buttons keep full speed whatever the sticks do, and Classic takes no travel.
+        ps2host::SetSetting("controller_layout", "classic_analog");
+        step(player, u16(up | right | l2), half);
+        looked(1.0f, 1.0f);
+        moved(0.0f, -2.0f, 1.0f);
+        step(player, 0, half);
+        ps2host::SetSetting("controller_layout", "classic");
+        step(player, 0, half);
+        looked(1.0f, 1.0f);
+        moved(0.0f, -2.0f, 1.0f);
+    }
+    ps2host::SetSetting("mouse_look", "on");
+}
+
 }  // namespace
 
 int main() {
@@ -954,6 +1088,8 @@ int main() {
     TestMouseFreeCamera(MakeSlConfig());
     TestControllerLayouts(MakeAc3Config());
     TestControllerLayouts(MakeSlConfig());
+    TestAnalogSticks(MakeAc3Config());
+    TestAnalogSticks(MakeSlConfig());
 
     // Port options registered once.
     CHECK(g_port_options.size() == 4u);

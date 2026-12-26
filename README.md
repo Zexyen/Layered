@@ -76,7 +76,8 @@ alongside [Phobos](https://github.com/Zexyen/Phobos) (*Armored Core 2*) and
 - **Controller layouts:** CONTROLS > Controller layout is Classic (the games'
   own), Classic + Analog (the in-game Key Assign buttons plus twin sticks) or
   Modern (an *Armored Core VI*-style twin-stick preset, with L1 + the D-pad
-  purging parts) in missions and the arena; menus stay as they were.
+  purging parts) in missions and the arena; menus stay as they were. The twin
+  sticks are analog: how far they are pushed sets the speed.
 - **Resolution scaling:** RESOLUTION 1X to 6X (4K) from the engine's GPU
   renderer.
 - **In-window dual-game launcher:** Launching `layered` opens the unified

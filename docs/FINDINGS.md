@@ -507,6 +507,7 @@ F9 PC SETTINGS panel's CONTROLS tab and `recomplauncher.json`):
 | AC input update (live call site) | `0x00167878` (`ra == 0x0026FC60`) | `0x001166E8` (`ra == 0x001A76F8`) |
 | AC pitch update | `0x0016E188` | `0x00118988` |
 | AC turn function (`f12` acceleration, `f13` top speed; every AC state) | `0x001709F8` | `0x0011B598` |
+| AC movement function (`r5` world acceleration, `f12` top speed) / 8-direction mover | `0x00170CA8` / `0x00170B48` | `0x0011AED0` / `0x0011B780` |
 | Camera update (camera, ...); its AC index at `+0x02` | `0x001968F0` | `0x00122080` |
 | Targeting reticle (lock box) draw / FCS offset | `0x001274B0` (`+0x100`) | `0x002EDB20` (`+0xC0`) |
 | Pause menu / Map screen | `0x002727E8` / `0x0010E3B0` | `0x001AD188` / `0x0019FA78` |
@@ -528,6 +529,19 @@ and Deimos) translates a player's controller in the live AC input update above:
 - **Modern** replaces the controller's buttons with *Armored Core VI*'s TYPE A: R2
   fire, L2 / Triangle left arm, R1 weapon change, L1 extension, Cross / Circle
   boost, L3 Over Boost, R3 centre camera, through the live Key Assign table.
+- Both games only read turning, looking and moving as buttons, so the sticks still
+  hold those, and their travel scales the top speed the buttons build up to: the
+  turn function's `f13`, the pitch top speed (shared by all ACs, so only changed
+  around the player's own pitch update) and the movement function's `f12`. Full
+  travel is the games' own speed, and a held turn, look or direction button keeps it.
+- Movement is one of 8 directions (unit vectors at AC3 `0x004F5040`, SL `0x00340260`;
+  `-z` forward, `+x` left). The port turns the movement function's acceleration to the
+  left stick's angle in AC states `1`/`3` (walk), `5` (boost) and `8` (airborne), only
+  for calls from walking and the 8-direction mover: AC3 also calls it to push an AC
+  around (`F_0016E5C0`, `F_00178780`). The walk animation
+  keeps its own pace.
+- Replays only record the buttons, so one of an AC driven by partly pushed sticks
+  does not follow the same path (the mouse camera has the same limit).
 - Both games add D-pad bits for the left stick (beyond `0x40` of centre) to the
   buttons before the AC reads them: AC3 `F_00257860`, Silent Line `F_0014A190`.
   Both layouts take them out, or strafing would turn as well.
