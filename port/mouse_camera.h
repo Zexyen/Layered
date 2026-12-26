@@ -25,6 +25,8 @@
 #ifndef LAYERED_MOUSE_CAMERA_H
 #define LAYERED_MOUSE_CAMERA_H
 
+#include <array>
+
 #include "controls.h"
 #include "ps2host/host.h"
 #include "ps2rt/types.h"
@@ -79,6 +81,10 @@ struct MouseCameraConfig {
     u32 gs_local_player_bytes = 2u;  // 2 in AC3 (s16), 1 in Silent Line (s8)
     u32 gs_replay_off = 0;           // 0 if replay is tracked only by call site
     u32 human_count_addr = 0;        // *(gp - ...) number of human ACs
+
+    // Return addresses into the AC movement function from walking (biped, reverse joint) and from the
+    // 8-direction mover (every other leg type, boosting, airborne). Its other callers push the AC around.
+    std::array<u32, 3> ra_ac_move{};
 
     // The pads as the game last read them, 0x24 bytes a port (+0 status, 0 = ok;
     // +1 mode, 0x7X = DualShock 2; +4 the sticks).
@@ -152,6 +158,8 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 /* The turn function, f(ac, f12 = acceleration, f13 = top speed), and the camera update, f(camera, ...). */
 void OnAcTurnUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
+/* The movement function, f(ac, r5 = acceleration in world space, f12 = top speed). */
+void OnAcMoveUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnCameraUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnReticleDraw(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnPauseMenu(lifted::Context& c, void (*orig)(lifted::Context&));

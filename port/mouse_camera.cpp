@@ -85,6 +85,10 @@ struct FreeCamera {
 };
 FreeCamera g_free_camera;
 
+// The sticks' travel for the AC whose input update is running (0: none, or not through a layout).
+u32 g_stick_ac_base = 0;
+StickTravel g_stick_travel;
+
 // Mouse angular delta applied on the most recent live step for the local AC.
 // Both AC3 (F_001274B0) and Silent Line (F_002EDB20) project the targeting
 // reticle (lock box) through the previous step's ViewProj matrix (slot
@@ -437,6 +441,7 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
         return;
     }
 
+    g_stick_ac_base = 0;
     const u32 player = u32(c.r[4]);
     const u32 ra = u32(c.r[31]);
     if (ra != g_cfg.ra_live_input) {
@@ -475,7 +480,9 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
         const u16 before = u16(c.r[5]);
         // (Modern takes the controller's buttons out: a purge key's combo, player 1's, stays whole)
         const u16 purge = player == 0u ? u16(before & PurgeKeyButtons()) : u16(0);
-        const u16 after = ApplyControllerLayout(player, before, sticks, ReadActionMasks(mem, ac_base)) | purge;
+        const u16 after =
+            ApplyControllerLayout(player, before, sticks, ReadActionMasks(mem, ac_base), &g_stick_travel) | purge;
+        g_stick_ac_base = ac_base;
         if (after != before) {
             c.r[5] = after;
             // The caller's s0 is this player's entry in its buttons array, which it records next for the
@@ -578,7 +585,16 @@ void OnAcInputUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
 
 void OnAcPitchUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
     const u32 ac_base = u32(c.r[4]);
-    orig(c);
+    if (g_stick_ac_base != 0u && ac_base == g_stick_ac_base && g_stick_travel.look < 1.0f) {
+        // The game reads its top look speed from this constant, which all ACs share.
+        ps2host::Memory& mem = ps2host::GuestMemory();
+        const float top = ReadF32(mem, g_cfg.pitch_constants_addr + 0x0Cu);
+        WriteF32(mem, g_cfg.pitch_constants_addr + 0x0Cu, top * g_stick_travel.look);
+        orig(c);
+        WriteF32(mem, g_cfg.pitch_constants_addr + 0x0Cu, top);
+    } else {
+        orig(c);
+    }
 
     if (!g_configured || !g_live_local_active || ac_base != g_live_local_ac_base) return;
     FreeCamera& cam = g_free_camera;
@@ -687,6 +703,12 @@ void OnAcTurnUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
     const u32 ac_base = u32(c.r[4]);
     // Also once caught up: the game still acts on the port's turn button for a few steps.
     if (!cam.active || cam.turn_held || (cam.yaw == 0.0f && !cam.following) || ac_base != cam.ac_base) {
+        if (g_stick_ac_base != 0u && ac_base == g_stick_ac_base && g_stick_travel.turn < 1.0f) {
+            float top = 0.0f;
+            std::memcpy(&top, &c.f[13], sizeof top);
+            top *= g_stick_travel.turn;
+            std::memcpy(&c.f[13], &top, sizeof top);
+        }
         orig(c);
         return;
     }
@@ -716,6 +738,35 @@ void OnAcTurnUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
     WriteF32(mem, ac_base + g_cfg.ac_yaw_vel_off, vel);
     cam.yaw -= step;
     c.r[2] = turning;
+}
+
+/* The games only move in 8 directions at full speed: point the acceleration where the left stick points and
+   scale the top speed by its travel. */
+void OnAcMoveUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
+    const StickMove& move = g_stick_travel.move;
+    const u32 ra = u32(c.r[31]);
+    if (g_stick_ac_base != 0u && u32(c.r[4]) == g_stick_ac_base && move.scale > 0.0f &&
+        std::find(g_cfg.ra_ac_move.begin(), g_cfg.ra_ac_move.end(), ra) != g_cfg.ra_ac_move.end()) {
+        ps2host::Memory& mem = ps2host::GuestMemory();
+        const u32 accel = u32(c.r[5]);
+        const float x = ReadF32(mem, accel), z = ReadF32(mem, accel + 8u);
+        const float length = std::sqrt(x * x + z * z);
+        const float yaw = ReadF32(mem, g_stick_ac_base + g_cfg.ac_yaw_off);
+        const float to_x = move.x * std::cos(yaw) + move.z * std::sin(yaw);
+        const float to_z = move.z * std::cos(yaw) - move.x * std::sin(yaw);
+        const u16 state = u16(mem.Read(g_stick_ac_base + g_cfg.ac_state_off, 2));
+        // Walk startup, walk, boost and airborne; and only near the direction the AC already moves in, as
+        // the game acts on a new one a few steps later.
+        if ((state == 1u || state == 3u || state == 5u || state == 8u) && x * to_x + z * to_z > 0.7f * length) {
+            WriteF32(mem, accel, to_x * length);
+            WriteF32(mem, accel + 8u, to_z * length);
+            float top = 0.0f;
+            std::memcpy(&top, &c.f[12], sizeof top);
+            top *= move.scale;
+            std::memcpy(&c.f[12], &top, sizeof top);
+        }
+    }
+    orig(c);
 }
 
 /* The camera reads its angles from the AC struct, so the free camera's lead is only there while it does. */

@@ -1,5 +1,7 @@
 #include "controls.h"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "prompts.h"
@@ -16,6 +18,7 @@ namespace b = ps2host::bindings;
 constexpr int kStickCentre = 0x80;
 constexpr u16 kDpad = b::Bit(b::kUp) | b::Bit(b::kDown) | b::Bit(b::kLeft) | b::Bit(b::kRight);
 constexpr int kStickThreshold = 0x1C;   // (~22% of the travel, as Phobos and Deimos)
+constexpr int kStickFull = 0x78;        // already full speed: worn sticks stop short of 0x7F
 
 struct PadCapture {
     u16 held = 0;           // at the last pad read
@@ -27,8 +30,29 @@ struct PadCapture {
     bool l1_used = false;   // ... or not: it purged
     u16 purge = 0;          // the action being purged
     int purge_steps = 0;    // left to hold it
+    StickTravel travel;
 };
 PadCapture g_pads[2];
+
+float TravelScale(float travel) {
+    return std::clamp((travel - float(kStickThreshold)) / float(kStickFull - kStickThreshold), 0.0f, 1.0f);
+}
+
+/* `buttons` without the sticks': a turn, look or direction button moves at full speed. Both games act on a
+   button for a few steps after its release, so a stick let go keeps its last travel, or the AC would speed
+   up as it stops. */
+void UpdateTravel(StickTravel& travel, u16 buttons, const u8 sticks[4], const ActionMasks& m) {
+    const auto look = [buttons](float& scale, int mask, u8 axis) {
+        const float stick = StickLookScale(axis);
+        if (buttons & mask) scale = 1.0f;
+        else if (stick > 0.0f) scale = stick;
+    };
+    look(travel.turn, m.turn_left | m.turn_right, sticks[0]);
+    look(travel.look, m.look_up | m.look_down, sticks[1]);
+    const StickMove move = StickMovement(sticks[2], sticks[3]);
+    if (buttons & (m.forward | m.back | m.strafe_left | m.strafe_right)) travel.move = StickMove{};
+    else if (move.scale > 0.0f) travel.move = move;
+}
 
 /* The D-pad both games add for the left stick before the AC's input (AC3 F_00257860,
    Silent Line F_0014A190), with their threshold. */
@@ -84,14 +108,29 @@ ControllerLayout ActiveControllerLayout() {
     return ControllerLayout::kClassic;
 }
 
+float StickLookScale(u8 axis) { return TravelScale(std::fabs(float(axis) - float(kStickCentre))); }
+
+StickMove StickMovement(u8 axis_x, u8 axis_y) {
+    const float x = float(axis_x) - float(kStickCentre), y = float(axis_y) - float(kStickCentre);
+    const float travel = std::sqrt(x * x + y * y);
+    StickMove move;
+    move.scale = TravelScale(travel);
+    if (move.scale > 0.0f) {
+        move.x = -x / travel;
+        move.z = y / travel;
+    }
+    return move;
+}
+
 u16 MapControllerSticks(const u8 sticks[4], const ActionMasks& m, bool invert_look_y) {
     const int rx = int(sticks[0]) - kStickCentre, ry = int(sticks[1]) - kStickCentre;
-    const int lx = int(sticks[2]) - kStickCentre, ly = int(sticks[3]) - kStickCentre;
+    const StickMove move = StickMovement(sticks[2], sticks[3]);
+    constexpr float kOctant = 0.38268343f;  // sin(22.5 deg): the nearest of the games' 8 directions
     u16 out = 0;
-    if (ly < -kStickThreshold) out |= m.forward;
-    if (ly > kStickThreshold) out |= m.back;
-    if (lx < -kStickThreshold) out |= m.strafe_left;
-    if (lx > kStickThreshold) out |= m.strafe_right;
+    if (move.z < -kOctant) out |= m.forward;
+    if (move.z > kOctant) out |= m.back;
+    if (move.x > kOctant) out |= m.strafe_left;
+    if (move.x < -kOctant) out |= m.strafe_right;
     if (rx < -kStickThreshold) out |= m.turn_left;
     if (rx > kStickThreshold) out |= m.turn_right;
     if (ry < -kStickThreshold) out |= invert_look_y ? m.look_down : m.look_up;
@@ -112,7 +151,8 @@ u16 MapModernButtons(u16 pad, const ActionMasks& m) {
     return out;
 }
 
-u16 ApplyControllerLayout(u32 port, u16 buttons, const u8 sticks[4], const ActionMasks& masks) {
+u16 ApplyControllerLayout(u32 port, u16 buttons, const u8 sticks[4], const ActionMasks& masks,
+                          StickTravel* travel) {
     PadCapture& pad = g_pads[port];
     // (no recent read: the controller was unplugged)
     const u16 held = ps2host::FrameNumber() - pad.frame <= 2u ? pad.held : u16(0);
@@ -122,12 +162,18 @@ u16 ApplyControllerLayout(u32 port, u16 buttons, const u8 sticks[4], const Actio
     pad.since_step = held;
 
     const ControllerLayout layout = ActiveControllerLayout();
-    if (layout == ControllerLayout::kClassic) return buttons;
+    if (layout == ControllerLayout::kClassic) {
+        *travel = pad.travel = StickTravel{};
+        return buttons;
+    }
     const u16 dpad = LeftStickDpad(sticks);
     const u16 moves = MapControllerSticks(sticks, masks, ps2host::SettingOn("invert_look_y", false));
-    if (layout == ControllerLayout::kClassicAnalog) return u16((buttons & ~(dpad & ~held)) | moves);
-    const u16 out = u16((buttons & ~(controller | dpad)) | moves | MapModernButtons(held, masks));
-    return ApplyL1(pad, held, controller, out, masks);
+    const bool modern = layout == ControllerLayout::kModern;
+    const u16 out = modern ? u16((buttons & ~(controller | dpad)) | MapModernButtons(held, masks))
+                           : u16(buttons & ~(dpad & ~held));
+    UpdateTravel(pad.travel, out, sticks, masks);
+    *travel = pad.travel;
+    return modern ? ApplyL1(pad, held, controller, u16(out | moves), masks) : u16(out | moves);
 }
 
 void LayoutControllerFilter(ps2host::HostPadState* pad) {
