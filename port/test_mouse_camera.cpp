@@ -715,6 +715,13 @@ void TestMouseFreeCamera(const layered::MouseCameraConfig& cfg) {
     for (int i = 0; i < 60; ++i) step(0.0f, 0.0f);
     CHECK_NEAR(ReadF32(yaw_at), 0.75f, 1e-4f);
 
+    // Reversing a turn can leave a speed too small to change the yaw, which is not a hit.
+    step(100.0f, 0.0f);
+    for (int i = 0; i < 3; ++i) step(0.0f, 0.0f);
+    WriteF32(ac + cfg.ac_yaw_vel_off, std::nextafter(-kAccel, 0.0f));
+    for (int i = 0; i < 60; ++i) step(0.0f, 0.0f);
+    CHECK_NEAR(ReadF32(yaw_at), 1.0f, 1e-4f);
+
     // The camera stops 90 degrees ahead, the other way too.
     const float from = ReadF32(yaw_at);
     step(-4000.0f, 0.0f);
