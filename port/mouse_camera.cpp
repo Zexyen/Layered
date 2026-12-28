@@ -719,19 +719,19 @@ void OnAcTurnUpdate(lifted::Context& c, void (*orig)(lifted::Context&)) {
     std::memcpy(&accel, &c.f[12], sizeof accel);
     std::memcpy(&top, &c.f[13], sizeof top);
     const u64 turning = cam.yaw == 0.0f ? 0u : cam.yaw > 0.0f ? 1u : ~u64(0);  // what the game returns for a held button
-    const float yaw = ReadF32(mem, ac_base + g_cfg.ac_yaw_off);
     const float old_vel = ReadF32(mem, ac_base + g_cfg.ac_yaw_vel_off);
     float vel = old_vel;
     const float step = FollowStep(cam.yaw, vel, accel, top);
 
     // The game's own function takes the step (as a speed with no acceleration), so what stops an AC from
-    // turning, such as a hit, stops this too.
-    const float limit = std::fabs(step);
-    WriteF32(mem, ac_base + g_cfg.ac_yaw_vel_off, step);
+    // turning, such as a hit, stops this too. Then it leaves the speed alone, which it otherwise limits to
+    // the step. (The yaw cannot tell: a step can be too small to change it, as the AC reverses its turn.)
+    const float limit = std::fabs(step), asked = 2.0f * step;
+    WriteF32(mem, ac_base + g_cfg.ac_yaw_vel_off, asked);
     c.f[12] = 0u;
     std::memcpy(&c.f[13], &limit, sizeof limit);
     orig(c);
-    if (step != 0.0f && ReadF32(mem, ac_base + g_cfg.ac_yaw_off) == yaw) {
+    if (step != 0.0f && ReadF32(mem, ac_base + g_cfg.ac_yaw_vel_off) == asked) {
         WriteF32(mem, ac_base + g_cfg.ac_yaw_vel_off, old_vel);
         return;
     }
