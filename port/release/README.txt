@@ -72,8 +72,8 @@ Known issues
 
 * Headphones (3D HRTF) places the mission's sound effects only; 5.1 and 7.1
   output are not offered yet. Split screen stays stereo.
-* Widescreen was checked in missions, cutscenes, the front end, garage, shop
-  and pause menus; VS split screen has not been checked at 16:9.
+* Widescreen was checked in missions, cutscenes, the front end, garage, shop,
+  pause menus and VS split screen (not yet in a real two-controller match).
 * High frame rates apply to missions only: menus, the garage, loading and
   movies stay at 60. Link play and split screen stay at 60.
 

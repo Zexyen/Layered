@@ -153,7 +153,7 @@ markers) brought to 4:3 about the marker's projected point where it is known
 | 4:3 cull frustum from 320/scrz, 224/scrz (run with scrz x Squeeze) | `0x0026C450` (camera `*0x005F1780`) | `0x00193F40` (camera `*0x0059CF18`) |
 | 2D GIF send (a0 address, a1 qwc): scratchpad / RAM | `0x00261440` / `0x002615B0` | `0x00189A80` / `0x00189BE8` |
 | Front-end GIF send (a0 end; start table / index) | `0x0027F8A8` (`0x005F1A20` / `0x005F1A28`) | `0x001F76C0` (`0x0059D760` / `0x0059D768`) |
-| Mission HUD scope (anchors by cell) | `0x00140080` (script interpreter, handlers at `0x004B81A0`; one override shared with high fps in `ac3_high_fps.cpp`) | `0x002E8B68`; layout list `0x002F9BC8`, radar `0x002EEEF0`, weapons `0x002F7EE0` |
+| Mission HUD scope (anchors by cell) | `0x00140080` (script interpreter, handlers at `0x004B81A0`; one override shared with high fps in `ac3_high_fps.cpp`) | `0x002E8B68`; layout list `0x002F9BC8`, radar `0x002EEEF0`, weapons `0x002F7EE0` (split screen `0x002F83F8`) |
 | MESSAGE box | `0x0013E4E8` | `0x002F1DF8` |
 | Pause menu draw (Mission / Arena / Versus, `Draw::kMenu`) | `0x002728F0` | `0x001AD2C0` |
 | 3D markers (lock boxes, LOCK) | `0x002725A0`, `0x00158D58`, `0x0012B130` | `0x001A79C0` |
@@ -175,7 +175,10 @@ sprites, left stretched; the text, logo and frame are 4:3 in the middle. About
 80 AC3 functions write the GIF registers inline; others found stretched take
 the same `InlineScopedOverride`.
 
-Known gaps: VS split screen has not been checked at 16:9.
+VS split screen is two 320-wide views, each with its own HUD. Over 4:3 player
+1's radar and weapon list stay at the middle, player 2's go right (#30). At 4:3
+the FCS lock box is wider than one view, so only its top and bottom lines show:
+the game's own layout, untouched.
 
 Menu UI alignment & HD texture fixes over 4:3 (issue #5):
 - **Pause menu (`Draw::kMenu`)**: AC3 (`0x002728F0`) and Silent Line (`0x001AD2C0`)
