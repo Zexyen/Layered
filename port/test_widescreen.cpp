@@ -329,6 +329,26 @@ void TestPauseMenuPlacement() {
     CHECK(pkt[60] == u32(kOfx + 440 * 16));
 }
 
+/* The cockpit's sides land where the HUD anchored left and right does, and its
+   edges stay on the picture's, also for a strip across the whole width. */
+void TestCockpitPlacement() {
+    using layered::widescreen::Draw;
+    using layered::widescreen::RewritePacketForTest;
+
+    for (const float sx : {0.75f, 0.5625f}) {
+        const int xs[] = {0, 100, 250, 320, 390, 540, 640};
+        std::vector<u32> pkt;
+        PushTag(pkt, 7, true, true, 0x05C, 0, 1, 0x5);
+        for (int x : xs) PushXYZPacked(pkt, kOfx + x * 16, kOfy + 100 * 16);
+        RewritePacketForTest(pkt.data(), u32(pkt.size() / 4), sx, 1.0f, Draw::kCockpit);
+        const float want[] = {0, 100 * sx, 250 * sx, 320, 640 - 250 * sx, 640 - 100 * sx, 640};
+        for (int i = 0; i < 7; ++i) {
+            CHECK(std::fabs((int(pkt[4 + i * 4] & 0xFFFF) - kOfx) / 16.0f - want[i]) <= 0.07f);
+            CHECK(int(pkt[5 + i * 4] & 0xFFFF) == kOfy + 100 * 16);
+        }
+    }
+}
+
 void TestFourThreeUntouched() {
     using layered::widescreen::Draw;
     using layered::widescreen::RewritePacketForTest;
@@ -352,6 +372,7 @@ int main() {
     TestMenuPerspectiveShadowSkipped();
     TestPath2PersistentOffsets();
     TestPauseMenuPlacement();
+    TestCockpitPlacement();
     TestFourThreeUntouched();
     if (g_failures == 0) {
         std::printf("layered_widescreen_tests: ALL PASSED\n");

@@ -113,6 +113,16 @@ void NormalizeSpriteUv(const std::vector<Vertex>& verts, u32 prim) {
     }
 }
 
+/* A cockpit's x: its sides move out in the same shape as the HUD they frame
+   (AP left, radar right), and the middle stretches to fill the gap. 250 because
+   the widest side panels end at 248, a panel split by the edge gets skewed. */
+int CockpitX(int x, float k) {
+    constexpr int kSide = 250 << 4, kLeft = kCentreX - kHalfX, kRight = kCentreX + kHalfX;
+    if (x <= kLeft + kSide) return ps2host::hud::PlaceGs(x, kCentreX, kHalfX, k, Anchor::kLeft);
+    if (x >= kRight - kSide) return ps2host::hud::PlaceGs(x, kCentreX, kHalfX, k, Anchor::kRight);
+    return int(std::lround(kCentreX + (x - kCentreX) * (kHalfX - kSide * k) / (kHalfX - kSide)));
+}
+
 int About(int x, int centre, float k) { return int(std::lround(centre + (x - centre) * k)); }
 
 /* One primitive group (same PRIM and texture) placed. */
@@ -122,6 +132,11 @@ void Place(const std::vector<Vertex>& verts, const Scale& s, const Scope& scope,
     // Menus project the AC's floor shadow (FST=0, Q != 1) with the already-widened
     // 3D menu camera and submit it through MenuSend; leave it alone so X is not scaled twice.
     if (scope.draw == Draw::kMenu && (prim & 7u) != 6u && persp_q) return;
+    if (scope.draw == Draw::kCockpit) {
+        // y stays as it is, so in a picture narrower than 4:3 the cockpit still reaches the top and bottom
+        for (const auto& v : verts) SetX(v, CockpitX(v.x, s.sx));
+        return;
+    }
     int x0 = verts[0].x, x1 = x0, y0 = verts[0].y, y1 = y0;
     for (const auto& v : verts) {
         x0 = std::min(x0, v.x), x1 = std::max(x1, v.x);
@@ -277,7 +292,7 @@ void Rewrite(u32* words, u32 qwords, const Scale& s, const Scope& scope,
                             const int c = int(addr - 0x18u);
                             ofx[c] = int(q[0] & 0xFFFF), ofy[c] = int(q[1] & 0xFFFF);
                         } else if ((addr == 0x40u || addr == 0x41u) && scope.draw != Draw::kMarker &&
-                                   !scope.path2_sprites_only) {
+                                   scope.draw != Draw::kCockpit && !scope.path2_sprites_only) {
                             const u64 placed = PlaceScissor(val, s);
                             q[0] = u32(placed), q[1] = u32(placed >> 32);
                         }
@@ -380,7 +395,7 @@ void Movie(lifted::Context& c, ps2host::GuestFunction original) {
 }
 
 void Send(lifted::Context& c, ps2host::GuestFunction original) {
-    if (g_scope.draw == Draw::kNone) {
+    if (g_scope.draw == Draw::kNone || g_scope.draw == Draw::kOffscreen) {
         original(c);
         return;
     }
@@ -408,6 +423,10 @@ void SetHudGame(const std::pair<const char*, Anchor>* defaults, std::size_t coun
 }
 
 void Scoped(lifted::Context& c, ps2host::GuestFunction original, Draw draw, u32 object) {
+    if (g_scope.draw == Draw::kOffscreen) {
+        original(c);
+        return;
+    }
     const Scope saved = g_scope;
     g_scope = Scope{draw, saved.draw == Draw::kNone ? object : saved.context, object};
     if (saved.draw == Draw::kNone && draw == Draw::kHud) ps2host::hud::EditorInput();

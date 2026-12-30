@@ -22,6 +22,8 @@ enum class Draw {
     kNone,      // as the game drew it
     kHud,       // flat HUD: brought in to its anchor (ps2host::hud, F10 editor)
     kMarker,    // tied to the 3D (lock boxes, markers): sprites keep their place, brought to 4:3 about the anchor or each its centre
+    kCockpit,   // a cockpit around the HUD: its sides move out with the HUD's corners, the middle stretches between them
+    kOffscreen, // into a texture: as the game drew it, the scopes inside too
     kMenu,      // menus, titles, splash art: 4:3 in the middle; full-width fills and backdrops stay stretched
 };
 

@@ -155,6 +155,7 @@ markers) brought to 4:3 about the marker's projected point where it is known
 | Front-end GIF send (a0 end; start table / index) | `0x0027F8A8` (`0x005F1A20` / `0x005F1A28`) | `0x001F76C0` (`0x0059D760` / `0x0059D768`) |
 | Mission HUD scope (anchors by cell) | `0x00140080` (script interpreter, handlers at `0x004B81A0`; one override shared with high fps in `ac3_high_fps.cpp`) | `0x002E8B68`; layout list `0x002F9BC8`, radar `0x002EEEF0`, weapons `0x002F7EE0` (split screen `0x002F83F8`) |
 | MESSAGE box | `0x0013E4E8` | `0x002F1DF8` |
+| Cockpit (`Draw::kCockpit`); its display texture cleared / drawn (`Draw::kOffscreen`) | | `0x002F7C48`; `0x002F75F8` / `0x002F77C8` |
 | Pause menu draw (Mission / Arena / Versus, `Draw::kMenu`) | `0x002728F0` | `0x001AD2C0` |
 | 3D markers (lock boxes, LOCK) | `0x002725A0`, `0x00158D58`, `0x0012B130` | `0x001A79C0` |
 | Lock-marker loop (entry stride 0x80; its point projected by `0x00189C48` from ra `0x002ED238`, smoothed GS x/y kept at entry+0x70/+0x74) | | `0x002ED170` |
@@ -174,6 +175,15 @@ active only inside such a scope). Its blue backdrop is a 5x5 grid of 128x48
 sprites, left stretched; the text, logo and frame are 4:3 in the middle. About
 80 AC3 functions write the GIF registers inline; others found stretched take
 the same `InlineScopedOverride`.
+
+Silent Line's cockpit view (HUD layouts 5 and 6 at `gp-0x3AEC`, files `0x23` and
+`0x24`) is 4:3 screen-space sprites and polygons around the HUD. Over 4:3 its
+sides (250 of 640 units each) move out with the HUD's corners in their own
+shape, so the AP and radar stay in their frames, and the middle stretches
+between them. Its display panels show a 256x256 texture the HUD's layout list
+draws into. Its XYOFFSET goes out in another packet, so the 2D placement can't
+tell it from the screen: that draw has its own scope and stays untouched,
+otherwise the texture came out squeezed and partly uncleared (#36).
 
 VS split screen is two 320-wide views, each with its own HUD. Over 4:3 player
 1's radar and weapon list stay at the middle, player 2's go right (#30). At 4:3
