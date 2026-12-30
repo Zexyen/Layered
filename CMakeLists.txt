@@ -104,6 +104,7 @@ set(LAYERED_PORT_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/port/mouse_camera.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/prompts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/purge.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/port/save_import.cpp
     ${CMAKE_CURRENT_LIST_DIR}/port/settings_panel.cpp
     ${LAYERED_LAUNCHER_FONTS_INC}
     ${LAYERED_LAUNCHER_ART_INC}
@@ -241,3 +242,10 @@ add_executable(layered_widescreen_tests EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_LIST_DIR}/port/widescreen.cpp ${CMAKE_CURRENT_LIST_DIR}/port/test_widescreen.cpp)
 target_include_directories(layered_widescreen_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
 target_link_libraries(layered_widescreen_tests PRIVATE ps2host)
+
+# port/save_import.cpp's card images and .psu files:
+#   cmake --build <dir> --target layered_save_import_tests && <dir>/layered_save_import_tests
+add_executable(layered_save_import_tests EXCLUDE_FROM_ALL
+    ${CMAKE_CURRENT_LIST_DIR}/port/save_import.cpp ${CMAKE_CURRENT_LIST_DIR}/port/test_save_import.cpp)
+target_include_directories(layered_save_import_tests PRIVATE ${CMAKE_CURRENT_LIST_DIR}/port)
+target_link_libraries(layered_save_import_tests PRIVATE ps2host)

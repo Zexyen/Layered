@@ -42,6 +42,23 @@ Docker on Ubuntu 22.04 for glibc 2.35, Windows cross-built with clang-cl and
 xwin) after `scripts/build_layered.py pipeline`; the packages and
 `SHA256SUMS.txt` land in `build/release/`.
 
+## Bringing over your PS2 saves
+
+Layered can import saves from a card image (`.mcd`, `.mc2`, `.ps2`) or a `.psu`.
+
+1. Copy the file into the `memcard/` folder. It's beside `layered.exe` on
+   Windows and in `~/.local/share/layered` on Linux. **DATA FOLDER** in the
+   launcher opens the folder it's in, and in NEST it's **OPEN SAVES FOLDER**.
+2. Start the game and load your save.
+
+Only saves from the USA versions work: *Armored Core 3* (`BASLUS-20435`) and
+*Silent Line* (`BASLUS-20644`). *Armored Core 2* and *Another Age* files are
+imported too, as both games can take emblems from them. Saves you already have
+are never overwritten: an imported one goes in the next free slot, and each game
+shows up to 8. Your original file is moved to `memcard-imported/`, next to
+`memcard/`. If a save doesn't show up, `layered.log` says why on the lines that
+start with `[import]`.
+
 ## Status
 
 `v0.4`, part of the [**Nest Program**](https://github.com/Zexyen/NEST)

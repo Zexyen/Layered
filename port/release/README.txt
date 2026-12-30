@@ -62,6 +62,10 @@ $XDG_DATA_HOME/layered).
 
   pc_settings.ini      Your settings and the paths to your disc images
   memcard/             Virtual PS2 memory card (both games' saves)
+                       To bring over PS2 saves, copy a card image (.mcd, .mc2,
+                       .ps2) or a .psu in here and start the game (USA saves
+                       only)
+  memcard-imported/    The files your imported saves came from
   texture pack/        Optional HD texture replacement pack folder
   layered.log          The last run's log (attach it when reporting a bug)
   layered.prev.log     The run before's log (kept if a run crashed or froze)
