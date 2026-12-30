@@ -28,6 +28,7 @@
 
 #include "affogato_ui.h"
 #include "prompts.h"
+#include "save_import.h"
 
 #include "ps2host/disc.h"
 #include "ps2host/platform.h"
@@ -571,6 +572,7 @@ private:
         const Card& c = cards_[std::size_t(i)];
         ps2host::SetSetting("last_game", c.spec->slug);
         ActivateGame(*c.spec, ctx_->player_dir, ctx_->exe_dir);
+        ImportSaves(std::filesystem::u8path(ctx_->player_dir) / "memcard");
         ctx_->disc_path = c.disc.path;
         ctx_->game_title = c.spec->title;
         ctx_->game_executable = c.spec->executable;
