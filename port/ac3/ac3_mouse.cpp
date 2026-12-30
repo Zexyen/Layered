@@ -8,6 +8,7 @@ namespace layered_ac3 {
 void F_0010E3B0(lifted::Context& c);
 void F_001274B0(lifted::Context& c);
 void F_00167878(lifted::Context& c);
+void F_001773B8(lifted::Context& c);
 void F_0016E188(lifted::Context& c);
 void F_001709F8(lifted::Context& c);
 void F_00170CA8(lifted::Context& c);
@@ -28,6 +29,7 @@ void AcTurnUpdate(lifted::Context& c) { OnAcTurnUpdate(c, F_001709F8); }
 void AcMoveUpdate(lifted::Context& c) { OnAcMoveUpdate(c, F_00170CA8); }
 void CameraUpdate(lifted::Context& c) { OnCameraUpdate(c, F_001968F0); }
 void ReticleDraw(lifted::Context& c) { OnReticleDraw(c, F_001274B0); }
+void AimPoint(lifted::Context& c) { OnAimPoint(c, F_001773B8); }
 void PauseMenu(lifted::Context& c) { OnPauseMenu(c, F_002727E8); }
 void MapScreen(lifted::Context& c) { OnMapScreen(c, F_0010E3B0); }
 
@@ -55,6 +57,7 @@ void RegisterAc3Mouse() {
     cfg.human_count_addr = kGp - 0x41ECu;  // 0x005F1804
     cfg.pad_base = 0x005B01A0u;
     cfg.ra_ac_move = {0x00165530u, 0x00165F70u, 0x00170BCCu};
+    cfg.ra_arm_aim = {0x0017A2D4u, 0x0017A34Cu, 0x0017A5C4u, 0x0017A830u};
 
     ConfigureMouseCamera(cfg);
     ps2host::Override(0x00167878u, AcInputUpdate, "AC3 native mouse capture & weapon bindings, controller layouts");
@@ -63,6 +66,7 @@ void RegisterAc3Mouse() {
     ps2host::Override(0x00170CA8u, AcMoveUpdate, "AC3 analog left stick");
     ps2host::Override(0x001968F0u, CameraUpdate, "AC3 mouse free camera");
     ps2host::Override(0x001274B0u, ReticleDraw, "AC3 native mouse camera: align targeting reticle with displayed frame");
+    ps2host::Override(0x001773B8u, AimPoint, "AC3 native mouse camera: keep the arms steady");
     ps2host::Override(0x002727E8u, PauseMenu, "AC3 pause menu: release mouse capture");
     ps2host::Override(0x0010E3B0u, MapScreen, "AC3 map overlay: release mouse capture");
 }
