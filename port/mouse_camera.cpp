@@ -822,4 +822,26 @@ void OnReticleDraw(lifted::Context& c, void (*orig)(lifted::Context&)) {
     orig(c);
 }
 
+void OnAimPoint(lifted::Context& c, void (*orig)(lifted::Context&)) {
+    const u32 out = u32(c.r[4]);
+    const u32 ac_base = u32(c.r[5]);
+    const u32 ra = u32(c.r[31]);
+    orig(c);
+    if (!g_configured || g_step_mouse_dyaw == 0.0f || ac_base != g_step_mouse_ac_base ||
+        std::find(g_cfg.ra_arm_aim.begin(), g_cfg.ra_arm_aim.end(), ra) == g_cfg.ra_arm_aim.end())
+        return;
+
+    // The arms are posed against the body as it stood last step, and then turn with it. So the step's mouse
+    // turn would count twice, and the gun jumps whenever the mouse speed changes. The body doesn't pitch, so
+    // that part is fine.
+    ps2host::Memory& mem = ps2host::GuestMemory();
+    float point[3], pivot[3];
+    for (u32 i = 0; i < 3; ++i) {
+        point[i] = ReadF32(mem, out + i * 4u);
+        pivot[i] = ReadF32(mem, ac_base + g_cfg.ac_pos_off + i * 4u);
+    }
+    RotateCameraOrbitPoint(point, pivot, -g_step_mouse_dyaw, 0.0f);
+    for (u32 i = 0; i < 3; ++i) WriteF32(mem, out + i * 4u, point[i]);
+}
+
 }  // namespace layered

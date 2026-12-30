@@ -200,6 +200,7 @@ layered::MouseCameraConfig MakeAc3Config() {
     cfg.human_count_addr = 0x005F1804u;
     cfg.pad_base = 0x005B01A0u;
     cfg.ra_ac_move = {0x00165530u, 0x00165F70u, 0x00170BCCu};
+    cfg.ra_arm_aim = {0x0017A2D4u, 0x0017A34Cu, 0x0017A5C4u, 0x0017A830u};
     return cfg;
 }
 
@@ -225,6 +226,7 @@ layered::MouseCameraConfig MakeSlConfig() {
     cfg.human_count_addr = 0x0059D284u;
     cfg.pad_base = 0x0035AEC0u;
     cfg.ra_ac_move = {0x00100830u, 0x001012A8u, 0x0011B820u};
+    cfg.ra_arm_aim = {0x00114270u, 0x001142ECu, 0x0011457Cu, 0x00114810u};
     return cfg;
 }
 
@@ -416,6 +418,27 @@ void TestEndToEndGameConfig(const layered::MouseCameraConfig& cfg) {
     CHECK(g_mem->Read(ac + cfg.ac_pitch_lock_off, 4) == 0u);
     CHECK(g_mem->Read(ac + cfg.ac_idle_timer_off, 4) == 0u);  // state 0: idle timer reset
     CHECK(g_kbm_activity_count > 0);
+
+    // The arms aim from last step's yaw, as their bones still stand there. Shots keep the new one.
+    auto aim_x = [&](u32 ra) {
+        lifted::Context c{};
+        c.r[4] = 0x00100000u;
+        c.r[5] = ac;
+        c.r[31] = ra;
+        layered::OnAimPoint(c, [](lifted::Context& cc) {
+            float dir[3];
+            ComputeGameCameraDir(0.10f, 0.05f, dir);
+            WriteF32(u32(cc.r[4]) + 0x0u, 10.0f + dir[0] * 100.0f);
+            WriteF32(u32(cc.r[4]) + 0x4u, -5.0f + dir[1] * 100.0f);
+            WriteF32(u32(cc.r[4]) + 0x8u, 20.0f + dir[2] * 100.0f);
+        });
+        return ReadF32(0x00100000u);
+    };
+    float old_aim[3], new_aim[3];
+    ComputeGameCameraDir(0.0f, 0.05f, old_aim);
+    ComputeGameCameraDir(0.10f, 0.05f, new_aim);
+    CHECK_NEAR(aim_x(cfg.ra_arm_aim[0]), 10.0f + old_aim[0] * 100.0f, 1e-3f);
+    CHECK_NEAR(aim_x(0x00104C6Cu), 10.0f + new_aim[0] * 100.0f, 1e-3f);
 
     // Verify 3rd-person prev_eye and prev_target rotated to match (yaw=0.10, pitch=0.05).
     float new_dir[3];

@@ -86,6 +86,9 @@ struct MouseCameraConfig {
     // 8-direction mover (every other leg type, boosting, airborne). Its other callers push the AC around.
     std::array<u32, 3> ra_ac_move{};
 
+    // Return addresses into the aim point function from the code that poses the arms. Its other callers aim shots.
+    std::array<u32, 4> ra_arm_aim{};
+
     // The pads as the game last read them, 0x24 bytes a port (+0 status, 0 = ok;
     // +1 mode, 0x7X = DualShock 2; +4 the sticks).
     u32 pad_base = 0;
@@ -162,6 +165,8 @@ void OnAcTurnUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnAcMoveUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnCameraUpdate(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnReticleDraw(lifted::Context& c, void (*orig)(lifted::Context&));
+/* The aim point function, f(out point, ac). */
+void OnAimPoint(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnPauseMenu(lifted::Context& c, void (*orig)(lifted::Context&));
 void OnMapScreen(lifted::Context& c, void (*orig)(lifted::Context&));
 

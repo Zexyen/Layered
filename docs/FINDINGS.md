@@ -499,6 +499,12 @@ F9 PC SETTINGS panel's CONTROLS tab and `recomplauncher.json`):
   `OnReticleDraw` subtracts the current step's mouse angular delta for the local
   AC so the lock box stays aligned with the displayed camera without judder,
   leaving controller/keyboard turning untouched.
+- Both games solve the arm joints toward a world point (the lock's, or one straight
+  ahead of the AC) in the AC input update, against body bones that only turn later in
+  the step. The arms so lead the body by about a third of the step's turn. Buttons turn
+  at a steady speed, so the lead is constant, but uneven mouse steps made the gun jump
+  (#36). `OnAimPoint` turns the point back by the step's mouse yaw for the arm poses
+  only, shots still use the real one. The body doesn't pitch, so pitch needs nothing.
 - Mouse free camera (`mouse_free_camera`, off by default): the mouse moves only the
   camera, up to 90 degrees ahead of the AC. The lead is added to the AC's yaw and
   pitch only while the camera update runs. The port holds the game's turn button so
@@ -520,6 +526,7 @@ F9 PC SETTINGS panel's CONTROLS tab and `recomplauncher.json`):
 | AC movement function (`r5` world acceleration, `f12` top speed) / 8-direction mover | `0x00170CA8` / `0x00170B48` | `0x0011AED0` / `0x0011B780` |
 | Camera update (camera, ...); its AC index at `+0x02` | `0x001968F0` | `0x00122080` |
 | Targeting reticle (lock box) draw / FCS offset | `0x001274B0` (`+0x100`) | `0x002EDB20` (`+0xC0`) |
+| Aim point (out, AC) / the arm poses' return addresses | `0x001773B8` / `0x0017A2D4`, `0x0017A34C`, `0x0017A5C4`, `0x0017A830` | `0x00110B10` / `0x00114270`, `0x001142EC`, `0x0011457C`, `0x00114810` |
 | Pause menu / Map screen | `0x002727E8` / `0x0010E3B0` | `0x001AD188` / `0x0019FA78` |
 | AC array (stride) | `0x004F50A0` (`0x2EC0`) | `0x003402C0` (`0x22A0`) |
 | AC Key Assign / cam Y / idle timer | `+0x740` / `+0xCD0` / `+0xD14` | `+0x700` / `+0xC54` / `+0xC5C` |
